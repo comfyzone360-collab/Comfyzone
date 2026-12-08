@@ -1,0 +1,6 @@
+{
+  "name": "ComfyZone Lombok",
+  "description": "Sistem Manajemen Kost ComfyZone Lombok (Jl. Pesut - Ampenan) dengan manajemen 26 kamar, pembukuan keuangan & revenue, kuitansi resmi, pengingat WhatsApp, dan integrasi Google Sheets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

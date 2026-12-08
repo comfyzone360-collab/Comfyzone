@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>ComfyZone Lombok Management - Jl. Pesut Ampenan</title>
+  <meta name="description" content="Sistem Manajemen Kost ComfyZone Lombok (Jl. Pesut - Ampenan) dengan manajemen 26 kamar, pembukuan keuangan & revenue, kuitansi resmi, pengingat WhatsApp, dan integrasi Google Sheets.">
+  <meta property="og:title" content="ComfyZone Lombok Management - Jl. Pesut Ampenan">
+  <meta property="og:description" content="Sistem Manajemen Kost ComfyZone Lombok (Jl. Pesut - Ampenan) dengan manajemen 26 kamar, pembukuan keuangan & revenue, kuitansi resmi, pengingat WhatsApp, dan integrasi Google Sheets.">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <!-- Tailwind & Font Awesome & SheetJS & html2pdf -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+  <!-- PWA Manifest & Icons -->
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="ComfyZone Lombok">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="/pwa-192x192.png">
+
+  <script>
+    (function() {
+      try {
+        var raw = localStorage.getItem("comfyzone_session") || localStorage.getItem("zomfyzone_session");
+        if (raw) {
+          var sess = JSON.parse(raw);
+          if (sess && typeof sess === "object" && sess.username) {
+            if (!localStorage.getItem("comfyzone_session")) {
+              localStorage.setItem("comfyzone_session", raw);
+            }
+            document.documentElement.classList.add("has-session");
+          } else {
+            localStorage.removeItem("comfyzone_session");
+            localStorage.removeItem("zomfyzone_session");
+          }
+        }
+      } catch(e) {}
+    })();
+  </script>
+  <style>
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; background: #f8fafc; }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(15,23,42,0.72); backdrop-filter: blur(4px); z-index: 100; display: none; align-items: center; justify-content: center; padding: 16px; }
+    .modal-content { background: #ffffff; border-radius: 16px; width: 100%; max-width: 540px; max-height: 90vh; overflow-y: auto; padding: 24px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); }
+    .hidden { display: none !important; }
+    html.has-session #login-screen { display: none !important; }
+    html.has-session #app-container { display: flex !important; }
+  </style>
+
+  <script>
+    tailwind.config = {
+      theme: { extend: { colors: { brand: { 50: '#f0fdfa', 600: '#0d9488', 700: '#0f766e', 800: '#115e59', 900: '#134e4a' } } } }
+    }
+  </script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- LAYAR LOGIN -->
+  <div id="login-screen" class="fixed inset-0 bg-slate-900 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-8 shadow-2xl text-center border border-slate-100">
+      <div class="w-24 h-24 mx-auto mb-3 flex items-center justify-center p-2 bg-white rounded-2xl shadow-sm border border-slate-100">
+        <img src="/logo.png" alt="ComfyZone Lombok Logo" class="w-full h-full object-contain">
+      </div>
+      <h2 class="text-2xl font-black text-slate-900 tracking-tight">ComfyZone Lombok</h2>
+      <p class="text-xs text-teal-700 font-semibold mt-1 mb-5 flex items-center justify-center gap-1">
+        <i class="fa-solid fa-location-dot text-amber-500"></i> Jl. Pesut - Ampenan
+      </p>
+      <form onsubmit="handleLogin(event)" class="space-y-3.5 text-xs text-left">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1" data-i18n="usernameLabel">Username</label>
+          <input type="text" id="login-username" required placeholder="admin / pengelola / viewer" class="w-full border rounded-lg p-2.5 border-slate-300 focus:outline-teal-700">
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1" data-i18n="passwordLabel">Password</label>
+          <input type="password" id="login-password" required placeholder="admin123 / kost123" class="w-full border rounded-lg p-2.5 border-slate-300 focus:outline-teal-700">
+        </div>
+        <div id="login-error" class="hidden p-2.5 rounded-lg bg-rose-50 text-rose-600 font-semibold text-center border border-rose-200 text-xs" data-i18n="loginError">
+          Username atau password salah!
+        </div>
+        <button type="submit" class="w-full bg-teal-800 hover:bg-teal-900 text-white font-bold py-2.5 rounded-lg shadow transition" data-i18n="loginBtn">
+          Masuk ke Sistem
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- APLIKASI UTAMA -->
+  <div id="app-container" class="hidden flex-1 flex flex-col">
+    <!-- HEADER -->
+    <header class="bg-teal-800 text-white shadow-md sticky top-0 z-40">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap justify-between items-center py-2.5">
+        <div class="flex items-center space-x-3 cursor-pointer" onclick="switchTab('dashboard')">
+          <div class="bg-white p-1 rounded-xl shadow w-11 h-11 flex items-center justify-center border border-teal-700">
+            <img src="/logo.png" alt="ComfyZone Lombok Logo" class="w-full h-full object-contain p-0.5">
+          </div>
+          <div>
+            <h1 class="text-xl font-black leading-none text-white tracking-tight">ComfyZone Lombok</h1>
+            <p class="text-[11px] text-teal-100 font-medium mt-1"><i class="fa-solid fa-location-dot text-amber-300"></i> Jl. Pesut - Ampenan</p>
+          </div>
+        </div>
+
+        <nav class="flex flex-wrap items-center gap-1.5 mt-2 sm:mt-0">
+          <button onclick="switchTab('dashboard')" id="nav-dashboard" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-900 shadow-sm transition"><i class="fa-solid fa-chart-pie mr-1"></i> <span data-i18n="navDashboard">Dashboard</span></button>
+          <button onclick="switchTab('rooms')" id="nav-rooms" class="px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-teal-700 transition"><i class="fa-solid fa-door-open mr-1"></i> <span data-i18n="navRooms">Kamar</span></button>
+          <button onclick="switchTab('history')" id="nav-history" class="px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-teal-700 transition"><i class="fa-solid fa-clock-rotate-left mr-1"></i> <span data-i18n="navHistory">Riwayat</span></button>
+          <button onclick="switchTab('expenses')" id="nav-expenses" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-600 transition"><i class="fa-solid fa-receipt mr-1"></i> <span data-i18n="navExpenses">Operasional</span></button>
+          <button onclick="switchTab('maintenance')" id="nav-maintenance" class="px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-teal-700 transition"><i class="fa-solid fa-screwdriver-wrench mr-1"></i> <span data-i18n="navMaintenance">Maintenance</span></button>
+          <button onclick="switchTab('users')" id="nav-users" class="px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-teal-700 transition"><i class="fa-solid fa-users-gear mr-1"></i> <span data-i18n="navUsers">Pengguna</span></button>
+
+          <div class="flex items-center gap-2 pl-2 border-l border-teal-600/60">
+            <button id="btn-install-pwa" onclick="promptPWAInstall()" class="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs flex items-center gap-1.5 shadow transition transform active:scale-95" title="Pasang sebagai Aplikasi Android / Desktop"><i class="fa-solid fa-download"></i> <span data-i18n="btnInstall">Install</span></button>
+            <button onclick="toggleLanguage()" id="lang-btn" class="px-2.5 py-1.5 rounded-lg bg-teal-900 hover:bg-teal-950 text-xs font-bold transition"><span id="lang-label">🇮🇩 ID</span></button>
+
+            <!-- TOMBOL LONCENG NOTIFIKASI -->
+            <button onclick="handleBellClick()" id="bell-btn" class="relative w-8 h-8 rounded-lg bg-teal-900 hover:bg-teal-950 text-white text-sm flex items-center justify-center transition shadow-xs" title="Pemberitahuan Jatuh Tempo & Tagihan" aria-label="Notifikasi">
+              <i class="fa-solid fa-bell"></i>
+              <span id="bell-badge" class="hidden absolute -top-1 -right-1 bg-rose-500 text-[10px] w-4 h-4 rounded-full flex items-center justify-center animate-bounce font-bold text-white shadow">0</span>
+            </button>
+
+            <!-- SINKRONISASI CLOUD -->
+            <button onclick="openConfigModal()" title="Koneksi & Sinkronisasi Google Sheets" aria-label="Sinkronisasi Cloud" class="px-2.5 py-1.5 rounded-lg bg-teal-900 hover:bg-teal-950 text-white text-xs flex items-center gap-1.5 transition shadow-xs">
+              <i class="fa-solid fa-cloud text-teal-200"></i>
+              <span id="db-indicator" class="w-2.5 h-2.5 rounded-full bg-slate-300 inline-block"></span>
+            </button>
+
+            <span id="current-user-badge" class="text-[11px] font-semibold text-teal-100 hidden sm:inline">Admin</span>
+            <button onclick="handleLogout()" class="w-8 h-8 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold transition flex items-center justify-center shadow-xs" title="Keluar" aria-label="Keluar"><i class="fa-solid fa-right-from-bracket"></i></button>
+          </div>
+        </nav>
+      </div>
+    </header>
+
+    <!-- LOADING & SYNC BAR -->
+    <div id="loading-bar" class="w-full bg-teal-600 text-white text-xs py-1 px-4 text-center hidden flex items-center justify-center gap-2">
+      <i class="fa-solid fa-circle-notch fa-spin"></i>
+      <span data-i18n="syncingText">Menyinkronkan data dengan Google Sheets...</span>
+    </div>
+
+    <!-- TOAST NOTIFIKASI SINKRON -->
+    <div id="sync-toast" class="fixed bottom-5 right-5 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-semibold hidden opacity-0 transition-opacity duration-300 flex items-center gap-2 border border-slate-700">
+      <i class="fa-solid fa-circle-check text-emerald-400"></i>
+      <span>Data tersinkronisasi</span>
+    </div>
+
+    <!-- BANNER PERINGATAN H-7 DI DASHBOARD -->
+    <div id="expiry-alert-container" class="max-w-7xl mx-auto px-4 mt-4 hidden w-full">
+      <div class="bg-amber-50 border-l-4 border-amber-500 p-4 rounded-r-xl shadow-sm border border-amber-200">
+        <div class="flex justify-between items-center">
+          <h3 class="text-sm font-bold text-amber-900 flex items-center gap-2" data-i18n="alertTitle">
+            <i class="fa-solid fa-triangle-exclamation text-amber-600"></i>
+            <span>Perhatian: Ada Kamar yang Mendekati Jatuh Tempo (H-7 atau Kurang)!</span>
+          </h3>
+          <button onclick="openNotificationModal()" class="text-xs font-bold text-amber-800 hover:underline">
+            <span data-i18n="btnViewAll">Lihat Semua</span> <i class="fa-solid fa-arrow-right text-[10px]"></i>
+          </button>
+        </div>
+        <div id="expiry-list" class="mt-2.5 text-xs text-amber-900 space-y-2"></div>
+      </div>
+    </div>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
+      <!-- 1. DASHBOARD TAB -->
+      <section id="tab-dashboard" class="space-y-6">
+        <div class="bg-white border rounded-xl p-4 shadow-xs space-y-3">
+          <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 class="text-sm font-bold text-slate-800" data-i18n="periodTitle">Periode Laporan Keuangan</h3>
+                <span id="period-display-badge" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-teal-100 text-teal-800">Bulan Ini</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5" id="period-display-label">Bulan Ini</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="last-sync-label" class="text-[11px] font-mono text-slate-400 hidden sm:inline">Sinkron: -</span>
+              <button onclick="refreshDataFromCloud()" class="px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-50 border border-teal-200 rounded-md transition flex items-center gap-1" data-i18n-title="syncTitle" title="Sinkronkan Ulang">
+                <i class="fa-solid fa-rotate text-[10px]"></i> <span data-i18n="btnSync">Sinkron</span>
+              </button>
+
+              <!-- 4 TOMBOL FILTER UTAMA SESUAI PERMINTAAN -->
+              <div class="bg-slate-100 p-1 rounded-lg flex flex-wrap gap-1 text-xs font-semibold">
+                <button onclick="setPeriodFilter('month')" id="filter-btn-month" class="px-3 py-1.5 rounded-lg bg-teal-800 text-white font-bold transition" data-i18n="btnMonth">Bulan Ini</button>
+                <button onclick="setPeriodFilter('prev_month')" id="filter-btn-prev_month" class="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-slate-200 transition" data-i18n="btnPrevMonth">Bulan Lalu</button>
+                <button onclick="setPeriodFilter('year')" id="filter-btn-year" class="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-slate-200 transition" data-i18n="btnYear">Tahun Ini</button>
+                <button onclick="setPeriodFilter('by_date')" id="filter-btn-by_date" class="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-slate-200 transition flex items-center gap-1">
+                  <i class="fa-regular fa-calendar-days text-[11px]"></i> <span data-i18n="btnByDate">By Date</span>
+                </button>
+              </div>
+
+              <!-- MENU CETAK REVENUE & LAPORAN KEUANGAN LENGKAP -->
+              <div class="flex flex-wrap items-center gap-1.5 sm:ml-2">
+                <button onclick="exportFinancialReport('revenue', 'print')" class="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5 shadow-xs" title="Cetak Laporan Pendapatan (Revenue)">
+                  <i class="fa-solid fa-print"></i> <span data-i18n="btnPrintRevenue">Cetak Revenue</span>
+                </button>
+                <button onclick="exportFinancialReport('revenue', 'pdf')" class="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-xs" title="Download PDF Revenue">
+                  <i class="fa-solid fa-file-pdf"></i> <span data-i18n="btnPdf">PDF</span>
+                </button>
+                <button onclick="exportFinancialReport('revenue', 'excel')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-xs" title="Download Excel Revenue">
+                  <i class="fa-solid fa-file-excel"></i> <span data-i18n="btnExcel">Excel</span>
+                </button>
+                <button onclick="openFinancialDrilldown('revenue')" class="px-2.5 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-xs" title="Buka Rincian Transaksi">
+                  <i class="fa-solid fa-list-check"></i> <span data-i18n="btnDetails">Rincian</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- BAR PEMILIH TANGGAL / BULAN KUSTOM (MUNCUL SAAT KLIK BY DATE) -->
+          <div id="dashboard-by-date-bar" class="hidden pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70 p-2.5 rounded-lg transition-all">
+            <div class="flex flex-wrap items-center gap-2">
+              <!-- Quick Navigasi Bulan Lalu / Depan -->
+              <div class="flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-0.5 shadow-2xs">
+                <button onclick="navigateMonth(-1)" class="w-7 h-7 flex items-center justify-center text-slate-600 hover:bg-slate-100 rounded text-xs transition" title="Bulan Sebelumnya">
+                  <i class="fa-solid fa-chevron-left"></i>
+                </button>
+                <span class="text-xs font-bold text-slate-700 px-1.5 min-w-[90px] text-center" id="nav-month-label">Bulan</span>
+                <button onclick="navigateMonth(1)" class="w-7 h-7 flex items-center justify-center text-slate-600 hover:bg-slate-100 rounded text-xs transition" title="Bulan Berikutnya">
+                  <i class="fa-solid fa-chevron-right"></i>
+                </button>
+              </div>
+
+              <!-- Input Pemilih Bulan Tertentu -->
+              <div class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2.5 py-1 shadow-2xs">
+                <label for="filter-custom-month" class="text-xs font-semibold text-slate-600 flex items-center gap-1">
+                  <i class="fa-regular fa-calendar text-teal-700"></i>
+                  <span data-i18n="lblMonthPicker">Pilih Bulan:</span>
+                </label>
+                <input type="month" id="filter-custom-month" onchange="setCustomMonthFilter(this.value)" class="text-xs text-slate-800 font-semibold focus:outline-none cursor-pointer bg-transparent">
+              </div>
+
+              <!-- Rentang Tanggal Spesifik -->
+              <div class="flex flex-wrap items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2.5 py-1 shadow-2xs">
+                <span class="text-xs font-semibold text-slate-600 flex items-center gap-1">
+                  <i class="fa-solid fa-calendar-days text-teal-700 text-[11px]"></i>
+                  <span data-i18n="lblRange">Rentang:</span>
+                </span>
+                <input type="date" id="filter-range-start" class="text-xs border border-slate-200 rounded px-1.5 py-0.5 text-slate-700 focus:outline-none focus:ring-1 focus:ring-teal-700">
+                <span class="text-xs text-slate-400 font-bold">s/d</span>
+                <input type="date" id="filter-range-end" class="text-xs border border-slate-200 rounded px-1.5 py-0.5 text-slate-700 focus:outline-none focus:ring-1 focus:ring-teal-700">
+                <button onclick="applyCustomDateRange()" class="px-2.5 py-1 bg-teal-800 hover:bg-teal-900 text-white rounded text-xs font-bold transition flex items-center gap-1 shadow-2xs">
+                  <i class="fa-solid fa-check text-[10px]"></i> <span data-i18n="btnApply">Terapkan</span>
+                </button>
+                <button onclick="resetToCurrentMonth()" class="px-2 py-1 text-xs text-slate-500 hover:text-slate-800 font-semibold rounded hover:bg-slate-100 transition" data-i18n-title="btnResetMonth" title="Kembali ke Bulan Ini">
+                  <i class="fa-solid fa-rotate-left"></i>
+                </button>
+              </div>
+            </div>
+            <div class="text-[11px] text-slate-500 italic" data-i18n="byDateHint">
+              * Filter berdasarkan rentang tanggal atau bulan tertentu
+            </div>
+          </div>
+        </div>
+
+        <!-- 4 KPI CARDS DENGAN MENU CETAK LANGSUNG -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <!-- REVENUE CARD -->
+          <div class="bg-white p-5 rounded-xl border shadow-xs flex flex-col justify-between hover:border-emerald-300 transition group">
+            <div class="flex items-start justify-between">
+              <div>
+                <p class="text-xs text-slate-500 font-bold uppercase tracking-wider" data-i18n="cardRevenue">Revenue</p>
+                <h3 class="text-2xl font-black text-emerald-600 mt-1 font-mono cursor-pointer" onclick="openFinancialDrilldown('revenue')" title="Klik untuk rincian transaksi" id="stat-revenue">Rp 0</h3>
+                <p class="text-xs text-slate-400 mt-1" id="stat-revenue-trx">0 Transaksi</p>
+                <p class="text-[11px] text-sky-700 font-semibold mt-0.5 cursor-pointer hover:underline" id="stat-held-deposits" onclick="openFinancialDrilldown('deposits')" title="Klik untuk rincian titipan DP booking & uang deposit">Titipan DP & Deposit: Rp 0</p>
+              </div>
+              <div class="w-12 h-12 bg-emerald-50 rounded-xl flex items-center justify-center text-emerald-600 text-xl font-bold cursor-pointer hover:bg-emerald-100 transition" onclick="openFinancialDrilldown('revenue')">
+                <i class="fa-solid fa-rupiah-sign"></i>
+              </div>
+            </div>
+            <!-- Tombol Aksi Cepat Cetak Revenue -->
+            <div class="mt-3 pt-3 border-t border-slate-100 flex items-center gap-1.5">
+              <button onclick="exportFinancialReport('revenue', 'print')" class="flex-1 py-1 px-2 bg-teal-800 hover:bg-teal-900 text-white rounded text-[11px] font-bold flex items-center justify-center gap-1 shadow-2xs transition" title="Cetak Laporan Revenue">
+                <i class="fa-solid fa-print"></i> <span data-i18n="btnPrint">Cetak</span>
+              </button>
+              <button onclick="exportFinancialReport('revenue', 'pdf')" class="py-1 px-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded text-[11px] font-bold flex items-center justify-center gap-1 transition" title="Unduh PDF">
+                <i class="fa-solid fa-file-pdf"></i> <span data-i18n="btnPdf">PDF</span>
+              </button>
+              <button onclick="exportFinancialReport('revenue', 'excel')" class="py-1 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-[11px] font-bold flex items-center justify-center gap-1 transition" title="Unduh Excel">
+                <i class="fa-solid fa-file-excel"></i> <span data-i18n="btnExcel">Excel</span>
+              </button>
+              <button onclick="openFinancialDrilldown('revenue')" class="py-1 px-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-semibold flex items-center justify-center transition" title="Lihat Rincian">
+                <i class="fa-solid fa-list-ul"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- OPERASIONAL CARD -->
+          <div class="bg-white p-5 rounded-xl border shadow-xs flex flex-col justify-between hover:border-rose-300 transition group">
+            <div class="flex items-start justify-between">
+              <div>
+                <p class="text-xs text-slate-500 font-bold uppercase tracking-wider" data-i18n="cardExpenses">Operasional</p>
+                <h3 class="text-2xl font-black text-rose-600 mt-1 font-mono cursor-pointer" onclick="openFinancialDrilldown('expenses')" title="Klik untuk rincian biaya" id="stat-expense">Rp 0</h3>
+                <p class="text-xs text-slate-400 mt-1" id="stat-expense-count">0 Catatan</p>
+              </div>
+              <div class="w-12 h-12 bg-rose-50 rounded-xl flex items-center justify-center text-rose-600 text-xl font-bold cursor-pointer hover:bg-rose-100 transition" onclick="openFinancialDrilldown('expenses')">
+                <i class="fa-solid fa-arrow-trend-down"></i>
+              </div>
+            </div>
+            <div class="mt-3 pt-3 border-t border-slate-100 flex items-center gap-1.5">
+              <button onclick="exportFinancialReport('expenses', 'print')" class="flex-1 py-1 px-2 bg-rose-600 hover:bg-rose-700 text-white rounded text-[11px] font-bold flex items-center justify-center gap-1 shadow-2xs transition">
+                <i class="fa-solid fa-print"></i> <span data-i18n="btnPrint">Cetak</span>
+              </button>
+              <button onclick="exportFinancialReport('expenses', 'pdf')" class="py-1 px-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded text-[11px] font-bold flex items-center justify-center gap-1">
+                <i class="fa-solid fa-file-pdf"></i> <span data-i18n="btnPdf">PDF</span>
+              </button>
+              <button onclick="openFinancialDrilldown('expenses')" class="py-1 px-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-semibold flex items-center justify-center">
+                <i class="fa-solid fa-list-ul"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- LABA BERSIH CARD -->
+          <div class="bg-white p-5 rounded-xl border shadow-xs flex flex-col justify-between hover:border-teal-300 transition group">
+            <div class="flex items-start justify-between">
+              <div>
+                <p class="text-xs text-slate-500 font-bold uppercase tracking-wider" data-i18n="cardProfit">Laba Bersih</p>
+                <h3 class="text-2xl font-black text-teal-800 mt-1 font-mono cursor-pointer" onclick="openFinancialDrilldown('combined')" title="Klik untuk rincian arus kas" id="stat-net-profit">Rp 0</h3>
+                <p class="text-xs text-slate-400 mt-1" data-i18n="cardProfitSub">Net Profit</p>
+              </div>
+              <div class="w-12 h-12 bg-teal-50 rounded-xl flex items-center justify-center text-teal-800 text-xl cursor-pointer hover:bg-teal-100 transition" onclick="openFinancialDrilldown('combined')">
+                <i class="fa-solid fa-wallet"></i>
+              </div>
+            </div>
+            <div class="mt-3 pt-3 border-t border-slate-100 flex items-center gap-1.5">
+              <button onclick="exportFinancialReport('combined', 'print')" class="flex-1 py-1 px-2 bg-teal-800 hover:bg-teal-900 text-white rounded text-[11px] font-bold flex items-center justify-center gap-1 shadow-2xs transition">
+                <i class="fa-solid fa-scale-balanced"></i> <span data-i18n="btnCashflow">Arus Kas</span>
+              </button>
+              <button onclick="exportFinancialReport('combined', 'pdf')" class="py-1 px-2 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded text-[11px] font-bold flex items-center justify-center gap-1">
+                <i class="fa-solid fa-file-pdf"></i> <span data-i18n="btnPdf">PDF</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- OKUPANSI CARD -->
+          <div class="bg-white p-5 rounded-xl border shadow-xs flex flex-col justify-between hover:border-sky-300 transition group">
+            <div class="flex items-start justify-between">
+              <div>
+                <p class="text-xs text-slate-500 font-bold uppercase tracking-wider" data-i18n="cardOccupancy">Okupansi</p>
+                <h3 class="text-2xl font-black text-slate-800 mt-1" id="stat-occupied">0 / 26</h3>
+                <p class="text-xs text-teal-700 font-semibold mt-1" id="stat-occupancy-rate">0%</p>
+              </div>
+              <div class="w-12 h-12 bg-sky-50 rounded-xl flex items-center justify-center text-sky-600 text-xl">
+                <i class="fa-solid fa-door-open"></i>
+              </div>
+            </div>
+            <div class="mt-3 pt-3 border-t border-slate-100 flex items-center gap-1.5">
+              <button onclick="printReport('tenants')" class="flex-1 py-1 px-2 bg-slate-700 hover:bg-slate-800 text-white rounded text-[11px] font-bold flex items-center justify-center gap-1 shadow-2xs transition">
+                <i class="fa-solid fa-print"></i> <span data-i18n="btnPrintStatus">Cetak Status</span>
+              </button>
+              <button onclick="switchTab('rooms')" class="py-1 px-2 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 rounded text-[11px] font-bold flex items-center justify-center gap-1">
+                <span data-i18n="btnViewRooms">Lihat Kamar</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- GRAFIK OKUPANSI & KEUANGAN -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="bg-white p-5 rounded-xl border shadow-xs lg:col-span-1">
+            <h4 class="font-bold text-sm text-slate-700 mb-4" data-i18n="chartOccTitle">Status 26 Kamar</h4>
+            <div id="occupancy-chart-wrapper" class="h-56 flex flex-col items-center justify-center"></div>
+          </div>
+          <div class="bg-white p-5 rounded-xl border shadow-xs lg:col-span-2">
+            <h4 class="font-bold text-sm text-slate-700 mb-4 flex justify-between">
+              <span data-i18n="chartFinTitle">Grafik Keuangan</span>
+              <span id="chart-finance-badge" class="text-xs bg-slate-100 px-2 py-0.5 rounded font-mono font-semibold text-slate-600">Bulan Ini</span>
+            </h4>
+            <div id="finance-chart-wrapper" class="h-56 flex flex-col justify-end"></div>
+          </div>
+        </div>
+
+        <!-- QUICK FLOOR GRID -->
+        <div class="bg-white p-5 rounded-xl border shadow-xs">
+          <div class="flex justify-between items-center mb-4">
+            <h4 class="font-bold text-sm text-slate-800" data-i18n="mapTitle">Denah Cepat (Lantai 1 & 2)</h4>
+            <div class="flex flex-wrap items-center gap-3 text-xs">
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-teal-500 inline-block"></span> <span data-i18n="legendOccupied">Terhuni</span></span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block"></span> <span data-i18n="legendBooked">Akan Terhuni</span></span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> <span data-i18n="legendH7">H-7</span></span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> <span data-i18n="legendOverdue">Overdue</span></span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-300 inline-block"></span> <span data-i18n="legendVacant">Kosong</span></span>
+            </div>
+          </div>
+          <div id="quick-grid" class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-13 gap-2"></div>
+        </div>
+      </section>
+
+      <!-- 2. ROOMS TAB -->
+      <section id="tab-rooms" class="space-y-6 hidden">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-4 rounded-xl border shadow-xs">
+          <div>
+            <h2 class="text-lg font-bold text-slate-800" data-i18n="roomsTabHeading">Daftar Seluruh 26 Kamar</h2>
+            <p class="text-xs text-slate-500" data-i18n="roomsTabSub">Lantai 1 & 2 langsung tampil</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="printReport('tenants')" class="px-3 py-2 bg-slate-700 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition flex items-center gap-1"><i class="fa-solid fa-print"></i> <span data-i18n="btnPrint">Cetak</span></button>
+            <button onclick="exportData('tenants', 'excel')" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1"><i class="fa-solid fa-file-excel"></i> <span data-i18n="btnExcel">Excel</span></button>
+            <button onclick="exportData('tenants', 'pdf')" class="px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-xs"><i class="fa-solid fa-file-pdf"></i> <span data-i18n="btnPdf">PDF</span></button>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <span class="bg-teal-800 text-white text-xs font-black px-2.5 py-1 rounded-md tracking-wider" data-i18n="floor1Heading">LANTAI 1 (12 Kamar)</span>
+          <div id="rooms-floor-1-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+        </div>
+
+        <div class="space-y-3 pt-4">
+          <span class="bg-teal-800 text-white text-xs font-black px-2.5 py-1 rounded-md tracking-wider" data-i18n="floor2Heading">LANTAI 2 (14 Kamar)</span>
+          <div id="rooms-floor-2-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+        </div>
+      </section>
+
+      <!-- 3. TAB RIWAYAT SEWA -->
+      <section id="tab-history" class="space-y-6 hidden">
+        <div class="bg-white border rounded-xl p-4 shadow-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-slate-800" data-i18n="historyTabHeading">Riwayat Penghuni</h2>
+            <p class="text-xs text-slate-500" data-i18n="historyTabSub">Data permanen tanpa tertimpa</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <input type="text" id="history-search-input" onkeyup="renderHistoryTable()" data-i18n-placeholder="historySearchPlaceholder" placeholder="Cari nama / kamar..." class="border rounded-lg pl-3 p-2 text-xs border-slate-300">
+            <button onclick="printReport('history')" class="px-3 py-2 bg-slate-700 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition flex items-center gap-1"><i class="fa-solid fa-print"></i> <span data-i18n="btnPrint">Cetak</span></button>
+            <button onclick="exportData('history', 'excel')" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1"><i class="fa-solid fa-file-excel"></i> <span data-i18n="btnExcel">Excel</span></button>
+            <button onclick="exportData('history', 'pdf')" class="px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-xs"><i class="fa-solid fa-file-pdf"></i> <span data-i18n="btnPdf">PDF</span></button>
+          </div>
+        </div>
+        <div class="bg-white p-5 rounded-xl border shadow-xs overflow-x-auto">
+          <table class="w-full text-left text-xs text-slate-600 border-collapse">
+            <thead>
+              <tr class="border-b bg-slate-50 text-slate-700 font-semibold">
+                <th class="p-2.5" data-i18n="thRoom">Kamar</th>
+                <th class="p-2.5" data-i18n="thTenant">Nama</th>
+                <th class="p-2.5" data-i18n="thContact">Kontak</th>
+                <th class="p-2.5" data-i18n="thStart">Mulai</th>
+                <th class="p-2.5" data-i18n="thEnd">Jatuh Tempo</th>
+                <th class="p-2.5 text-center" data-i18n="thDuration">Durasi</th>
+                <th class="p-2.5 text-right" data-i18n="thTotal">Total Bayar</th>
+                <th class="p-2.5 text-center" data-i18n="thStatus">Status</th>
+                <th class="p-2.5" data-i18n="thCheckout">Check-Out</th>
+              </tr>
+            </thead>
+            <tbody id="history-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. EXPENSES TAB -->
+      <section id="tab-expenses" class="space-y-6 hidden">
+        <div class="bg-rose-50 border border-rose-200 rounded-xl p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-rose-900" data-i18n="expensesHeading">Biaya Operasional Kost</h2>
+            <p class="text-xs text-rose-700" data-i18n="expensesSub">Air gratis ditanggung pemilik, Wi-Fi, Sampah, dll.</p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="printReport('expenses')" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition flex items-center gap-1"><i class="fa-solid fa-print"></i> <span data-i18n="btnPrint">Cetak</span></button>
+            <button onclick="exportData('expenses', 'excel')" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1"><i class="fa-solid fa-file-excel"></i> <span data-i18n="btnExcel">Excel</span></button>
+            <button onclick="exportData('expenses', 'pdf')" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-xs"><i class="fa-solid fa-file-pdf"></i> <span data-i18n="btnPdf">PDF</span></button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div id="expense-form-container" class="bg-white p-5 rounded-xl border shadow-xs">
+            <h3 class="text-base font-bold text-slate-800 mb-3" data-i18n="expenseFormHeading">Tambah Pengeluaran</h3>
+            <form id="expense-form" onsubmit="handleExpenseSubmit(event)" class="space-y-4 text-xs">
+              <div>
+                <label class="block font-semibold mb-1" data-i18n="categoryLabel">Kategori *</label>
+                <select id="expense-category" required class="w-full border rounded-lg p-2.5 bg-slate-50 border-slate-300">
+                  <option value="Air (PDAM/Sumur)">Air Kost (Ditanggung Pemilik)</option>
+                  <option value="Wi-Fi Fasum">Wi-Fi & Internet</option>
+                  <option value="Kebersihan & Sampah">Iuran Sampah & Kebersihan</option>
+                  <option value="Maintenance / Servis">Perbaikan & Maintenance AC</option>
+                  <option value="Listrik Area Bersama">Listrik Fasilitas Umum</option>
+                  <option value="Lainnya">Lain-lain</option>
+                </select>
+              </div>
+              <div><label class="block font-semibold mb-1" data-i18n="nominalLabel">Nominal (Rp) *</label><input type="number" id="expense-amount" placeholder="Contoh: 350000" required class="w-full border rounded-lg p-2.5 border-slate-300"></div>
+              <div><label class="block font-semibold mb-1" data-i18n="dateLabel">Tanggal *</label><input type="date" id="expense-date" required class="w-full border rounded-lg p-2.5 border-slate-300"></div>
+              <div><label class="block font-semibold mb-1" data-i18n="noteLabel">Keterangan</label><textarea id="expense-note" rows="2" class="w-full border rounded-lg p-2.5 border-slate-300"></textarea></div>
+              <button type="submit" class="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-lg shadow-sm transition" data-i18n="btnSaveExpense">Simpan</button>
+            </form>
+          </div>
+
+          <div id="expense-table-container" class="bg-white p-5 rounded-xl border shadow-xs lg:col-span-2 flex flex-col justify-between">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr class="border-b bg-slate-50 font-semibold"><th class="p-2.5" data-i18n="thDate">Tanggal</th><th class="p-2.5" data-i18n="thCategory">Kategori</th><th class="p-2.5" data-i18n="thNote">Keterangan</th><th class="p-2.5 text-right" data-i18n="thAmount">Nominal</th><th class="p-2.5 text-center write-action-col" data-i18n="thAction">Aksi</th></tr>
+                </thead>
+                <tbody id="expense-table-body" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+            <div class="mt-4 pt-3 border-t flex justify-between font-bold text-sm"><span data-i18n="totalExpensesLabel">Total:</span><span id="expense-table-total" class="text-rose-600 font-mono">Rp 0</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. MAINTENANCE TAB -->
+      <section id="tab-maintenance" class="space-y-6 hidden">
+        <div class="bg-teal-50 border border-teal-200 rounded-xl p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-teal-900" data-i18n="maintenanceHeading">Jadwal Pemeliharaan & Kebersihan Kamar</h2>
+            <p class="text-xs text-teal-700" data-i18n="maintenanceSub">Servis & cuci AC rutin, deep cleaning, dan pengingat H-7 otomatis.</p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="openMaintenanceModal()" class="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-xs">
+              <i class="fa-solid fa-plus"></i> <span data-i18n="btnAddSchedule">Tambah Jadwal</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- STATS & FILTER MAINTENANCE -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="bg-white p-4 rounded-xl border shadow-xs flex items-center justify-between">
+            <div>
+              <span class="text-xs font-bold text-slate-500 uppercase">Total Jadwal</span>
+              <h4 id="mnt-stat-total" class="text-2xl font-black text-slate-800 mt-0.5">0</h4>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-teal-50 text-teal-800 flex items-center justify-center font-bold text-lg"><i class="fa-solid fa-screwdriver-wrench"></i></div>
+          </div>
+          <div class="bg-white p-4 rounded-xl border shadow-xs flex items-center justify-between">
+            <div>
+              <span class="text-xs font-bold text-amber-600 uppercase">Mendekati H-7 / Overdue</span>
+              <h4 id="mnt-stat-due-soon" class="text-2xl font-black text-amber-600 mt-0.5">0</h4>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-lg"><i class="fa-solid fa-clock"></i></div>
+          </div>
+          <div class="bg-white p-4 rounded-xl border shadow-xs flex items-center justify-between">
+            <div>
+              <span class="text-xs font-bold text-emerald-600 uppercase">Selesai Bulan Ini</span>
+              <h4 id="mnt-stat-done" class="text-2xl font-black text-emerald-600 mt-0.5">0</h4>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-lg"><i class="fa-solid fa-circle-check"></i></div>
+          </div>
+        </div>
+
+        <div class="bg-white p-4 rounded-xl border shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div class="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-lg text-xs font-semibold">
+              <button onclick="setMaintenanceFilter('all')" id="mnt-filter-btn-all" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-800 text-white shadow-xs">Semua</button>
+              <button onclick="setMaintenanceFilter('due_soon')" id="mnt-filter-btn-due_soon" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-200">Mendesak (H-7)</button>
+              <button onclick="setMaintenanceFilter('ac')" id="mnt-filter-btn-ac" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-200">Servis AC</button>
+              <button onclick="setMaintenanceFilter('cleaning')" id="mnt-filter-btn-cleaning" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-200">Kebersihan</button>
+              <button onclick="setMaintenanceFilter('other')" id="mnt-filter-btn-other" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-200">Lainnya</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr class="border-b bg-slate-50 font-semibold text-slate-700">
+                  <th class="p-3">Kamar</th>
+                  <th class="p-3">Jenis Pekerjaan</th>
+                  <th class="p-3">Terakhir & Siklus</th>
+                  <th class="p-3">Jadwal Berikutnya</th>
+                  <th class="p-3">Teknisi & Biaya</th>
+                  <th class="p-3 text-center">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="maintenance-table-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. PENGGUNA TAB -->
+      <section id="tab-users" class="space-y-6 hidden">
+        <div class="bg-white border rounded-xl p-4 shadow-xs"><h2 class="text-lg font-bold text-slate-800" data-i18n="userHeading">Manajemen Pengguna</h2></div>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div id="user-form-container" class="bg-white p-5 rounded-xl border shadow-xs">
+            <h3 class="text-base font-bold text-slate-800 mb-3" data-i18n="userFormHeading">Tambah Pengguna</h3>
+            <form id="user-form" onsubmit="handleUserSubmit(event)" class="space-y-4 text-xs">
+              <div><label class="block font-semibold mb-1" data-i18n="fullNameLabel">Nama *</label><input type="text" id="user-fullname" required class="w-full border rounded-lg p-2.5 border-slate-300"></div>
+              <div><label class="block font-semibold mb-1" data-i18n="usernameLabel">Username *</label><input type="text" id="user-new-username" required class="w-full border rounded-lg p-2.5 border-slate-300"></div>
+              <div><label class="block font-semibold mb-1" data-i18n="passwordLabel">Password *</label><input type="password" id="user-new-password" required class="w-full border rounded-lg p-2.5 border-slate-300"></div>
+              <div>
+                <label class="block font-semibold mb-1" data-i18n="roleLabel">Role *</label>
+                <select id="user-new-role" required class="w-full border rounded-lg p-2.5 border-slate-300">
+                  <option value="Admin">Admin (Akses Penuh)</option>
+                  <option value="Pengelola">Pengelola (Input & Edit)</option>
+                  <option value="Viewer (Hanya Lihat)">Viewer (Hanya Lihat)</option>
+                </select>
+              </div>
+              <button type="submit" class="w-full bg-teal-800 hover:bg-teal-900 text-white font-bold py-2.5 rounded-lg shadow-sm transition" data-i18n="btnAddUser">Daftarkan</button>
+            </form>
+          </div>
+
+          <div id="user-table-container" class="bg-white p-5 rounded-xl border shadow-xs lg:col-span-2 overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead><tr class="border-b bg-slate-50 font-semibold"><th class="p-2.5" data-i18n="thName">Nama</th><th class="p-2.5" data-i18n="thUser">Username</th><th class="p-2.5" data-i18n="thRole">Role</th><th class="p-2.5 text-center write-action-col" data-i18n="thAction">Aksi</th></tr></thead>
+              <tbody id="user-table-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODALS -->
+
+  <!-- MODAL RINCIAN TRANSAKSI KEUANGAN & CETAK REVENUE -->
+  <div id="financial-drilldown-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 820px;">
+      <div class="flex justify-between items-center pb-3 border-b">
+        <div class="flex items-center gap-2">
+          <h3 class="text-base font-bold text-slate-800" id="drilldown-modal-title">
+            <i class="fa-solid fa-rupiah-sign text-emerald-600 mr-2"></i> Rincian Transaksi Pemasukan (Revenue)
+          </h3>
+          <span id="drilldown-modal-period" class="px-2 py-0.5 rounded text-[11px] font-bold bg-teal-100 text-teal-800">Periode: -</span>
+        </div>
+        <button type="button" onclick="closeFinancialDrilldownModal()" class="text-slate-400 hover:text-slate-600">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <!-- Kategori Filter Tabs di Modal -->
+      <div class="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-lg my-3 w-fit">
+        <button id="drilldown-tab-revenue" onclick="switchDrilldownCategory('revenue')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-800 text-white shadow-xs">
+          <i class="fa-solid fa-rupiah-sign mr-1"></i> Revenue
+        </button>
+        <button id="drilldown-tab-deposits" onclick="switchDrilldownCategory('deposits')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200 transition">
+          <i class="fa-solid fa-vault mr-1"></i> Titipan DP & Deposit
+        </button>
+        <button id="drilldown-tab-expenses" onclick="switchDrilldownCategory('expenses')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200 transition">
+          <i class="fa-solid fa-arrow-trend-down mr-1"></i> Biaya Operasional
+        </button>
+        <button id="drilldown-tab-combined" onclick="switchDrilldownCategory('combined')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200 transition">
+          <i class="fa-solid fa-scale-balanced mr-1"></i> Arus Kas & Laba Bersih
+        </button>
+      </div>
+
+      <!-- Ringkasan Total Box -->
+      <div id="drilldown-total-box" class="mb-3"></div>
+
+      <!-- Container Tabel Transaksi -->
+      <div id="drilldown-table-container" class="border rounded-xl overflow-hidden max-h-[50vh] overflow-y-auto"></div>
+
+      <!-- Tombol Aksi: Cetak, PDF, Excel, Tutup -->
+      <div class="mt-4 pt-3 border-t flex flex-wrap justify-between items-center gap-2">
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="exportFinancialReport(activeDrilldownCategory, 'print')" class="px-3.5 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+            <i class="fa-solid fa-print"></i> <span data-i18n="btnPrint">Cetak Laporan</span>
+          </button>
+          <button type="button" onclick="exportFinancialReport(activeDrilldownCategory, 'pdf')" class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+            <i class="fa-solid fa-file-pdf"></i> <span data-i18n="btnPdf">Download PDF</span>
+          </button>
+          <button type="button" onclick="exportFinancialReport(activeDrilldownCategory, 'excel')" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+            <i class="fa-solid fa-file-excel"></i> <span data-i18n="btnExcel">Download Excel</span>
+          </button>
+        </div>
+        <button type="button" onclick="closeFinancialDrilldownModal()" class="px-4 py-2 border rounded-lg text-xs font-semibold hover:bg-slate-50" data-i18n="closeBtn">
+          Tutup
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1. CHECK-IN MODAL -->
+  <div id="checkin-modal" class="modal-overlay">
+    <div class="modal-content">
+      <div class="flex justify-between items-center pb-3 border-b">
+        <div><h3 class="text-lg font-bold text-slate-800" id="checkin-modal-heading" data-i18n="checkinHeading">Formulir Check-In / Booking</h3><p class="text-xs text-teal-700 font-semibold" id="modal-room-label">Kamar: -</p></div>
+        <button type="button" onclick="closeCheckinModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <form id="checkin-form" onsubmit="handleCheckinSubmit(event)" class="mt-4 space-y-3 text-xs">
+        <input type="hidden" id="checkin-room-num">
+        <input type="hidden" id="checkin-force-booking" value="0">
+        <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-lg" id="checkin-mode-selector">
+          <button type="button" id="mode-btn-checkin" onclick="setCheckinBookingMode(false)" class="py-1.5 px-2 rounded-md text-[11px] font-bold transition bg-teal-800 text-white shadow-xs">
+            <i class="fa-solid fa-right-to-bracket mr-1"></i> Check-In Langsung
+          </button>
+          <button type="button" id="mode-btn-booking" onclick="setCheckinBookingMode(true)" class="py-1.5 px-2 rounded-md text-[11px] font-semibold transition text-slate-600 hover:bg-slate-200">
+            <i class="fa-solid fa-calendar-check mr-1"></i> Booking (Akan Terhuni)
+          </button>
+        </div>
+        <div id="checkin-mode-banner" class="hidden p-2.5 rounded-lg border text-[11px] font-semibold"></div>
+        <div><label class="block font-semibold mb-1" data-i18n="tenantNameLabel">Nama Lengkap *</label><input type="text" id="checkin-name" required class="w-full border rounded-lg p-2.5 border-slate-300"></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block font-semibold mb-1" data-i18n="phoneLabel">WhatsApp / HP *</label><input type="tel" id="checkin-phone" required placeholder="0812xxxxxxxx" class="w-full border rounded-lg p-2.5 border-slate-300 font-mono"></div>
+          <div><label class="block font-semibold mb-1" data-i18n="emailLabel">Email</label><input type="email" id="checkin-email" placeholder="opsional@email.com" class="w-full border rounded-lg p-2.5 border-slate-300"></div>
+        </div>
+        <div><label class="block font-semibold mb-1" data-i18n="nikLabel">No. KTP / NIK *</label><input type="text" id="checkin-nik" required class="w-full border rounded-lg p-2.5 border-slate-300 font-mono"></div>
+        <div>
+          <label class="block font-semibold mb-1" data-i18n="ktpPhotoLabel">Foto KTP (Opsional)</label>
+          <input type="file" id="checkin-ktp-file" accept="image/*" onchange="previewKTP(event, 'checkin')" class="w-full text-xs text-slate-500">
+          <div id="ktp-preview-wrapper" class="mt-2 hidden"><img id="ktp-preview-img" src="" alt="KTP Preview" class="h-28 rounded border object-cover"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block font-semibold mb-1" data-i18n="startDateLabel">Tgl Mulai *</label><input type="date" id="checkin-start-date" onchange="calcCheckinTotals()" oninput="calcCheckinTotals()" required class="w-full border rounded-lg p-2.5 border-slate-300 font-mono"></div>
+          <div><label class="block font-semibold mb-1" data-i18n="durationLabel">Durasi (Bulan) *</label><input type="number" id="checkin-duration" min="1" value="1" oninput="calcCheckinTotals()" required class="w-full border rounded-lg p-2.5 border-slate-300"></div>
+        </div>
+        <div>
+          <label class="block font-semibold mb-1" data-i18n="rateLabel">Harga Sewa/Bln (Rp) *</label>
+          <input type="number" id="checkin-price" oninput="calcCheckinTotals()" required class="w-full border rounded-lg p-2.5 border-slate-300 font-mono">
+        </div>
+
+        <!-- PILIHAN PEMBAYARAN: LUNAS ATAU DP + DEPOSIT -->
+        <div class="p-3 rounded-xl bg-slate-50 border space-y-2.5">
+          <div class="flex justify-between items-center">
+            <label class="font-bold text-slate-700">Skema Pembayaran Sewa *</label>
+            <select id="checkin-pay-type" onchange="calcCheckinTotals()" class="border rounded-md px-2 py-1 font-semibold text-xs border-slate-300 bg-white">
+              <option value="full">Lunas Penuh</option>
+              <option value="dp">Down Payment (DP) / Cicil</option>
+            </select>
+          </div>
+          <div id="checkin-paid-amount-wrapper" class="hidden pt-1">
+            <label class="block font-semibold mb-1 text-teal-800">Jumlah DP / Dibayar di Awal (Rp) *</label>
+            <input type="number" id="checkin-paid-amount" min="0" oninput="calcCheckinTotals()" placeholder="Masukkan nominal DP (misal: 500000)" class="w-full border rounded-lg p-2 border-slate-300 font-mono">
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-slate-200">
+            <div>
+              <label class="block font-semibold mb-1 text-sky-800">Uang Deposit / Jaminan (Rp)</label>
+              <input type="number" id="checkin-deposit" min="0" value="0" oninput="calcCheckinTotals()" placeholder="0" class="w-full border rounded-lg p-2 border-slate-300 font-mono bg-white">
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-slate-600">Keterangan Deposit</label>
+              <input type="text" id="checkin-deposit-note" placeholder="Jaminan kerusakan / titipan bln depan" class="w-full border rounded-lg p-2 border-slate-300 bg-white">
+            </div>
+          </div>
+          <div class="space-y-1 pt-2 border-t border-slate-200 text-xs">
+            <div class="flex justify-between items-center">
+              <span class="text-slate-500">Total Biaya Sewa:</span>
+              <strong id="checkin-total-rent-preview" class="font-mono text-slate-800">Rp 0</strong>
+            </div>
+            <div class="flex justify-between items-center">
+              <span class="text-slate-500">Dibayar Sewa / DP:</span>
+              <strong id="checkin-rent-paid-preview" class="font-mono text-emerald-700">Rp 0</strong>
+            </div>
+            <div class="flex justify-between items-center">
+              <span class="text-sky-700">Deposit / Jaminan (Bukan Revenue):</span>
+              <strong id="checkin-deposit-preview" class="font-mono text-sky-800">Rp 0</strong>
+            </div>
+            <div class="flex justify-between items-center">
+              <span class="text-slate-500">Sisa Tagihan Sewa:</span>
+              <span id="checkin-balance-preview" class="font-semibold text-emerald-700">Rp 0 (LUNAS)</span>
+            </div>
+            <div class="flex justify-between items-center pt-1 border-t border-slate-200">
+              <span class="font-bold text-slate-700">Total Kas Diterima Saat Ini:</span>
+              <strong id="checkin-total-cash-preview" class="font-mono text-teal-900 text-sm">Rp 0</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-2 flex justify-end gap-2 border-t">
+          <button type="button" onclick="closeCheckinModal()" class="px-4 py-2 border rounded-lg" data-i18n="cancelBtn">Batal</button>
+          <button type="submit" id="btn-checkin-submit" class="px-5 py-2 bg-teal-800 hover:bg-teal-900 text-white font-bold rounded-lg shadow-sm transition"><span id="btn-checkin-submit-label" data-i18n="saveCheckinBtn">Simpan Check-In</span></button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. EDIT TENANT MODAL -->
+  <div id="edit-tenant-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 460px;">
+      <div class="flex justify-between items-center pb-3 border-b">
+        <div><h3 class="text-base font-bold text-slate-800" data-i18n="editTenantHeading">Edit Data Penghuni</h3><p class="text-xs text-teal-700 font-semibold" id="edit-tenant-room-label">Kamar: -</p></div>
+        <button type="button" onclick="closeEditTenantModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <form id="edit-tenant-form" onsubmit="handleEditTenantSubmit(event)" class="mt-4 space-y-3 text-xs">
+        <input type="hidden" id="edit-tenant-room-num">
+        <input type="hidden" id="edit-tenant-booking-id" value="">
+        <div>
+          <label class="block font-semibold mb-1" data-i18n="tenantNameLabel">Nama Lengkap *</label>
+          <input type="text" id="edit-tenant-name" required class="w-full border rounded-lg p-2.5 border-slate-300">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold mb-1" data-i18n="phoneLabel">WhatsApp / HP *</label>
+            <input type="tel" id="edit-tenant-phone" required class="w-full border rounded-lg p-2.5 border-slate-300 font-mono">
+          </div>
+          <div>
+            <label class="block font-semibold mb-1" data-i18n="emailLabel">Email</label>
+            <input type="email" id="edit-tenant-email" class="w-full border rounded-lg p-2.5 border-slate-300">
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold mb-1" data-i18n="nikLabel">No. KTP / NIK</label>
+          <input type="text" id="edit-tenant-nik" class="w-full border rounded-lg p-2.5 border-slate-300 font-mono">
+        </div>
+        <div class="grid grid-cols-2 gap-3 pt-1">
+          <div>
+            <label class="block font-semibold mb-1">Tanggal Masuk (Check-In) *</label>
+            <input type="date" id="edit-tenant-start-date" required onchange="calcEditEndDate()" class="w-full border rounded-lg p-2 font-mono border-slate-300">
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">Durasi Sewa (Bulan) *</label>
+            <input type="number" id="edit-tenant-duration" min="1" max="60" required onchange="calcEditEndDate()" oninput="calcEditEndDate()" class="w-full border rounded-lg p-2 border-slate-300">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold mb-1">Tarif Kamar / Bulan (Rp) *</label>
+            <input type="number" id="edit-tenant-price" min="0" step="50000" required class="w-full border rounded-lg p-2 font-mono border-slate-300">
+          </div>
+          <div>
+            <label class="block font-semibold mb-1 text-sky-800">Uang Deposit / Jaminan (Rp)</label>
+            <input type="number" id="edit-tenant-deposit" min="0" value="0" class="w-full border rounded-lg p-2 font-mono border-slate-300">
+          </div>
+        </div>
+        <div class="p-2.5 bg-teal-50 border border-teal-200 rounded-lg">
+          <span class="text-teal-800 block text-[11px] font-semibold">Jatuh Tempo (Dihitung Otomatis):</span>
+          <strong id="edit-tenant-end-date-preview" class="text-teal-900 text-sm font-mono">-</strong>
+        </div>
+        <div class="pt-2 flex justify-end gap-2 border-t">
+          <button type="button" onclick="closeEditTenantModal()" class="px-4 py-2 border rounded-lg hover:bg-slate-50" data-i18n="cancelBtn">Batal</button>
+          <button type="submit" class="px-5 py-2 bg-teal-800 hover:bg-teal-900 text-white font-bold rounded-lg shadow-sm transition" data-i18n="saveChangesBtn">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 3. RENEW MODAL -->
+  <div id="renew-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 400px;">
+      <div class="flex justify-between items-center pb-3 border-b">
+        <h3 class="text-base font-bold text-slate-800" data-i18n="renewModalHeading">Perpanjang Sewa</h3>
+        <button type="button" onclick="closeRenewModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <form id="renew-form" onsubmit="handleRenewSubmit(event)" class="mt-4 space-y-3.5 text-xs">
+        <input type="hidden" id="renew-room-num">
+        <div>
+          <span class="text-slate-400 block" data-i18n="currentEndLabel">Jatuh Tempo Saat Ini:</span>
+          <strong id="renew-current-end" class="text-rose-600 font-mono text-sm"></strong>
+        </div>
+        <div>
+          <label class="block font-semibold mb-1" data-i18n="addDurationLabel">Tambah Bulan *</label>
+          <select id="renew-add-months" onchange="calcNewEndDate()" class="w-full border rounded-lg p-2.5 bg-slate-50 font-bold border-slate-300">
+            <option value="1">1 Bulan</option>
+            <option value="2">2 Bulan</option>
+            <option value="3">3 Bulan</option>
+            <option value="6">6 Bulan</option>
+            <option value="12">1 Tahun (12 Bulan)</option>
+          </select>
+        </div>
+        <div class="p-3 bg-emerald-50 border border-emerald-200 rounded-lg">
+          <span class="text-emerald-800 block text-[11px]" data-i18n="newEndLabel">Jatuh Tempo Baru:</span>
+          <strong id="renew-new-end-preview" class="text-emerald-700 text-base font-mono font-black">-</strong>
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t">
+          <button type="button" onclick="closeRenewModal()" class="px-4 py-2 border rounded-lg hover:bg-slate-50" data-i18n="cancelBtn">Batal</button>
+          <button type="submit" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg shadow-sm transition" data-i18n="renewNowBtn">Perbarui Sewa</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 4. DETAIL MODAL -->
+  <div id="detail-modal" class="modal-overlay">
+    <div class="modal-content">
+      <div class="flex justify-between items-center pb-3 border-b">
+        <div>
+          <h3 class="text-base font-bold text-slate-800" id="detail-room-title">Kamar -</h3>
+          <p class="text-xs text-teal-700 font-semibold" id="detail-room-type">Tipe -</p>
+        </div>
+        <button type="button" onclick="closeDetailModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div class="mt-4 space-y-3 text-xs" id="detail-modal-body"></div>
+      <div class="mt-6 pt-3 border-t flex flex-wrap justify-end gap-2">
+        <button type="button" id="btn-open-installment" class="hidden px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs flex items-center gap-1 shadow-sm transition">
+          <i class="fa-solid fa-wallet"></i> <span>Pelunasan</span>
+        </button>
+        <button type="button" onclick="closeDetailModal()" class="px-3 py-2 border rounded-lg" data-i18n="closeBtn">Tutup</button>
+        <button type="button" id="btn-print-receipt" class="px-3 py-2 bg-slate-700 hover:bg-slate-800 text-white rounded-lg font-bold text-xs flex items-center gap-1 shadow-sm transition">
+          <i class="fa-solid fa-receipt"></i> <span data-i18n="btnPrintReceipt">Kuitansi</span>
+        </button>
+        <button type="button" id="btn-open-edit" class="write-only-btn px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-xs flex items-center gap-1 shadow-sm transition">
+          <i class="fa-solid fa-pen-to-square"></i> <span data-i18n="btnEdit">Edit</span>
+        </button>
+        <button type="button" id="btn-open-renew" class="write-only-btn px-3 py-2 bg-teal-700 hover:bg-teal-800 text-white rounded-lg font-bold text-xs flex items-center gap-1 shadow-sm transition">
+          <i class="fa-solid fa-arrows-rotate"></i> <span data-i18n="btnRenew">Perpanjang</span>
+        </button>
+        <button type="button" id="btn-cancel-tenant-action" class="hidden write-only-btn px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-xs flex items-center gap-1 shadow-sm transition" title="Batalkan Sewa / Refund DP & Deposit">
+          <i class="fa-solid fa-ban"></i> <span>Batalkan</span>
+        </button>
+        <button type="button" id="btn-checkout-action" class="write-only-btn px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold text-xs flex items-center gap-1 shadow-sm transition" data-i18n="btnCheckout">
+          Check-Out
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4B. CHECKOUT CONFIRMATION MODAL -->
+  <div id="checkout-confirm-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 420px;">
+      <div class="flex items-center gap-3 pb-3 border-b text-rose-600">
+        <div class="w-10 h-10 rounded-full bg-rose-100 flex items-center justify-center text-rose-600 text-lg font-bold">
+          <i class="fa-solid fa-right-from-bracket"></i>
+        </div>
+        <div>
+          <h3 class="text-base font-black text-slate-900 leading-tight">Konfirmasi Check-Out</h3>
+          <p class="text-xs text-slate-500">Kamar akan kembali Kosong (Vacant)</p>
+        </div>
+      </div>
+
+      <div class="mt-4 space-y-3 text-xs">
+        <p class="text-slate-600 leading-relaxed">
+          Apakah Anda yakin ingin memproses Check-Out untuk:
+        </p>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+          <p class="font-black text-sm text-teal-800" id="checkout-confirm-room">Kamar -</p>
+          <p class="font-bold text-slate-800" id="checkout-confirm-tenant">-</p>
+          <p class="text-[11px] font-mono text-slate-500" id="checkout-confirm-period">-</p>
+        </div>
+
+        <div id="checkout-unpaid-warning" class="hidden p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-semibold"></div>
+
+        <!-- PENCAIRAN / PENYELESAIAN DEPOSIT SAAT CHECKOUT -->
+        <div id="checkout-deposit-section" class="hidden p-3 rounded-xl bg-sky-50 border border-sky-200 space-y-2.5">
+          <div class="flex justify-between items-center">
+            <span class="font-bold text-sky-900"><i class="fa-solid fa-vault mr-1"></i> Deposit / Jaminan Ditahan:</span>
+            <strong id="checkout-deposit-held" class="font-mono text-sm text-sky-900">Rp 0</strong>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Potongan / Klaim Kerusakan (Rp) — <span class="text-slate-500 font-normal">ketik 0 jika kembali penuh</span></label>
+            <input type="number" id="checkout-deposit-deduction" min="0" value="0" oninput="calcCheckoutDeposit()" class="w-full border rounded-lg p-2 font-mono border-sky-300 bg-white">
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Keterangan Deposit / Potongan (Opsional)</label>
+            <input type="text" id="checkout-deposit-note" placeholder="Contoh: Kunci/kamar aman (kembali penuh) atau ganti kaca" class="w-full border rounded-lg p-2 border-sky-200 bg-white">
+          </div>
+          <div class="pt-1.5 border-t border-sky-200 space-y-1 text-[11px]">
+            <div class="flex justify-between">
+              <span class="text-slate-600">Deposit Dikembalikan ke Penghuni:</span>
+              <strong id="checkout-deposit-refund-preview" class="font-mono text-emerald-700">Rp 0</strong>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-600">Potongan Deposit (Masuk Revenue):</span>
+              <strong id="checkout-deposit-claim-preview" class="font-mono text-amber-800">Rp 0</strong>
+            </div>
+          </div>
+        </div>
+
+        <p class="text-[11px] text-amber-800 bg-amber-50 p-2.5 rounded-lg border border-amber-200">
+          <i class="fa-solid fa-circle-info text-amber-600 mr-1"></i>
+          Status kamar akan menjadi <strong>Kosong (Vacant)</strong> (atau <strong>Akan Terhuni</strong> jika ada booking berikutnya) dan riwayat sewa ditandai Selesai.
+        </p>
+      </div>
+
+      <div class="mt-5 pt-3 border-t flex justify-end gap-2">
+        <button type="button" onclick="closeCheckoutConfirmModal()" class="px-4 py-2 border rounded-lg text-xs font-semibold hover:bg-slate-50" data-i18n="cancelBtn">Batal</button>
+        <button type="button" onclick="executeCheckoutConfirm()" class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+          <i class="fa-solid fa-check"></i> <span>Ya, Check-Out Sekarang</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4C. PELUNASAN / CICILAN MODAL -->
+  <div id="installment-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 440px;">
+      <div class="flex justify-between items-center pb-3 border-b">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-wallet text-teal-800 text-lg"></i>
+          <h3 class="text-base font-bold text-slate-800">Catat Pembayaran / Pelunasan</h3>
+        </div>
+        <button type="button" onclick="closeInstallmentModal()" class="text-slate-400 hover:text-slate-600">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <form onsubmit="handleInstallmentSubmit(event)" class="mt-4 space-y-3.5 text-xs">
+        <input type="hidden" id="inst-room-num">
+        <input type="hidden" id="inst-booking-id" value="">
+        <div class="p-3 bg-slate-50 rounded-xl border space-y-1.5">
+          <div class="flex justify-between">
+            <span class="text-slate-500 font-semibold" id="inst-modal-room">Kamar -</span>
+            <strong class="text-slate-800" id="inst-modal-tenant">-</strong>
+          </div>
+          <div class="flex justify-between text-[11px] pt-1 border-t border-slate-200">
+            <span class="text-slate-500">Total Biaya:</span>
+            <span id="inst-modal-total-rent" class="font-mono text-slate-700 font-bold">Rp 0</span>
+          </div>
+          <div class="flex justify-between text-[11px]">
+            <span class="text-slate-500">Sudah Masuk:</span>
+            <span id="inst-modal-paid" class="font-mono text-emerald-700 font-bold">Rp 0</span>
+          </div>
+          <div class="flex justify-between text-[11px] font-bold">
+            <span class="text-rose-700">Sisa Tagihan:</span>
+            <span id="inst-modal-balance" class="font-mono text-rose-600 text-xs">Rp 0</span>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-semibold mb-1 text-slate-700">Nominal Pembayaran (Rp) *</label>
+          <input type="number" id="inst-amount-input" required min="1000" class="w-full border rounded-lg p-2.5 font-mono border-slate-300 font-bold text-teal-900">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold mb-1 text-slate-700">Tanggal Bayar *</label>
+            <input type="date" id="inst-date-input" required class="w-full border rounded-lg p-2.5 font-mono border-slate-300">
+          </div>
+          <div>
+            <label class="block font-semibold mb-1 text-slate-700">Metode *</label>
+            <select id="inst-method-input" class="w-full border rounded-lg p-2.5 border-slate-300 bg-white">
+              <option value="Transfer Bank">Transfer Bank</option>
+              <option value="Tunai / Cash">Tunai / Cash</option>
+              <option value="QRIS">QRIS</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold mb-1 text-slate-700">Catatan Pembayaran</label>
+          <input type="text" id="inst-note-input" placeholder="Contoh: Pelunasan sisa sewa bulan ke-1" class="w-full border rounded-lg p-2.5 border-slate-300">
+        </div>
+
+        <div class="pt-2 flex justify-end gap-2 border-t">
+          <button type="button" onclick="closeInstallmentModal()" class="px-4 py-2 border rounded-lg hover:bg-slate-50">Batal</button>
+          <button type="submit" class="px-5 py-2 bg-teal-800 hover:bg-teal-900 text-white font-bold rounded-lg shadow-sm transition">
+            Simpan Pembayaran
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 4D. BATALKAN BOOKING MODAL (REFUND / HANGUS DP & DEPOSIT) -->
+  <div id="cancel-booking-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 450px;">
+      <div class="flex items-center justify-between pb-3 border-b">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center">
+            <i class="fa-solid fa-ban"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-black text-slate-900">Batalkan Booking</h3>
+            <p class="text-[11px] text-slate-500">Atur pengembalian DP atau DP hangus</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeCancelBookingModal()" class="text-slate-400 hover:text-slate-600">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <form onsubmit="handleCancelBookingSubmit(event)" class="mt-4 space-y-3 text-xs">
+        <input type="hidden" id="cancel-booking-room">
+        <input type="hidden" id="cancel-booking-id">
+
+        <div class="p-3 rounded-xl bg-slate-50 border space-y-1">
+          <div class="flex justify-between">
+            <span class="font-bold text-teal-800" id="cancel-booking-info-room">Kamar -</span>
+            <strong class="text-slate-800" id="cancel-booking-info-name">-</strong>
+          </div>
+          <p class="text-[11px] text-slate-500 font-mono" id="cancel-booking-info-period">-</p>
+          <div class="pt-1.5 mt-1 border-t border-slate-200 flex justify-between">
+            <span class="text-slate-600">DP Sewa Sudah Masuk:</span>
+            <strong class="font-mono text-slate-900" id="cancel-booking-dp-paid">Rp 0</strong>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-sky-700">Deposit / Jaminan Ditahan:</span>
+            <strong class="font-mono text-sky-800" id="cancel-booking-deposit-held">Rp 0</strong>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Jumlah DP yang Dikembalikan ke Calon Penghuni (Rp) *</label>
+          <input type="number" id="cancel-dp-refund-input" min="0" value="0" required oninput="calcCancelBookingPreview()" class="w-full border rounded-lg p-2.5 font-mono border-slate-300 font-bold text-slate-900">
+          <p class="text-[11px] text-amber-700 mt-1">
+            <i class="fa-solid fa-circle-info mr-1"></i>
+            Ketik <strong>0</strong> jika DP hangus seluruhnya (sisa DP tidak dikembalikan otomatis masuk ke Revenue).
+          </p>
+        </div>
+
+        <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200 space-y-1 text-[11px]">
+          <div class="flex justify-between">
+            <span class="text-slate-600">DP Dikembalikan ke Tamu:</span>
+            <strong id="cancel-dp-refund-preview" class="font-mono text-slate-800">Rp 0</strong>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-emerald-800 font-semibold">DP Hangus (Masuk Revenue):</span>
+            <strong id="cancel-dp-forfeit-preview" class="font-mono text-emerald-700">Rp 0</strong>
+          </div>
+          <div class="flex justify-between pt-1 border-t border-amber-200">
+            <span class="text-sky-800">Deposit Dikembalikan ke Tamu:</span>
+            <strong id="cancel-deposit-refund-preview" class="font-mono text-sky-900">Rp 0</strong>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Alasan / Catatan Pembatalan</label>
+          <input type="text" id="cancel-booking-reason" placeholder="Contoh: Batal masuk sebelum tanggal check-in" class="w-full border rounded-lg p-2.5 border-slate-300">
+        </div>
+
+        <div class="pt-2 flex justify-end gap-2 border-t">
+          <button type="button" onclick="closeCancelBookingModal()" class="px-4 py-2 border rounded-lg hover:bg-slate-50">Kembali</button>
+          <button type="submit" class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-lg shadow-sm transition flex items-center gap-1.5">
+            <i class="fa-solid fa-ban"></i> <span>Konfirmasi Batalkan Booking</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 5. NOTIFICATION MODAL (LONCENG) -->
+  <div id="notification-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 540px;">
+      <div class="flex justify-between items-center pb-3 border-b">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center font-bold">
+            <i class="fa-solid fa-bell"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-slate-800" data-i18n="notifModalHeading">Pemberitahuan Sistem</h3>
+            <p class="text-[11px] text-slate-500 font-semibold" id="notif-modal-count">0 Perlu Perhatian</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeNotificationModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div id="notif-modal-list" class="mt-4 space-y-3 max-h-[60vh] overflow-y-auto pr-1"></div>
+      <div class="mt-5 pt-3 border-t flex justify-end">
+        <button type="button" onclick="closeNotificationModal()" class="px-4 py-2 border rounded-lg text-xs font-semibold hover:bg-slate-50" data-i18n="closeBtn">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. RECEIPT PREVIEW MODAL -->
+  <div id="receipt-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 600px;">
+      <div class="flex justify-between items-center pb-3 border-b">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-receipt text-teal-800 text-lg"></i>
+          <h3 class="text-base font-bold text-slate-800">Pratinjau Kuitansi Pembayaran</h3>
+        </div>
+        <button type="button" onclick="closeReceiptModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+
+      <div id="receipt-preview-content" class="mt-4 max-h-[65vh] overflow-y-auto pr-1"></div>
+
+      <div class="mt-5 pt-3 border-t flex flex-wrap justify-end gap-2">
+        <button type="button" onclick="closeReceiptModal()" class="px-4 py-2 border rounded-lg text-xs font-semibold" data-i18n="closeBtn">Tutup</button>
+        <button type="button" id="btn-receipt-wa-action" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+          <i class="fa-brands fa-whatsapp"></i> <span>Kirim via WhatsApp</span>
+        </button>
+        <button type="button" id="btn-receipt-print-action" class="px-4 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+          <i class="fa-solid fa-print"></i> <span>Cetak Kuitansi</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. WHATSAPP REMINDER MODAL -->
+  <div id="whatsapp-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 480px;">
+      <div class="flex justify-between items-center pb-3 border-b">
+        <div class="flex items-center gap-2">
+          <i class="fa-brands fa-whatsapp text-emerald-600 text-xl"></i>
+          <div>
+            <h3 class="text-base font-bold text-slate-800">Kirim Pengingat WhatsApp</h3>
+            <p class="text-[11px] text-slate-500 font-semibold" id="wa-modal-recipient">-</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeWhatsAppModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+
+      <div class="mt-4 space-y-3 text-xs">
+        <div id="wa-phone-warning" class="hidden p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] flex items-center gap-2">
+          <i class="fa-solid fa-circle-exclamation text-amber-600 text-sm"></i>
+          <span>Nomor WhatsApp belum lengkap/valid. Silakan masukkan nomor (contoh: 08123456789):</span>
+        </div>
+        <div>
+          <label class="block font-semibold mb-1 text-slate-700">Nomor WhatsApp Tujuan:</label>
+          <input type="text" id="wa-modal-phone" oninput="handleWAPhoneInput()" placeholder="0812xxxxxxxx" class="w-full border rounded-lg p-2.5 font-mono border-slate-300">
+        </div>
+        <div>
+          <label class="block font-semibold mb-1 text-slate-700">Isi Pesan WhatsApp:</label>
+          <textarea id="wa-modal-text" oninput="updateWALinkHref()" rows="8" class="w-full border rounded-lg p-2.5 font-sans border-slate-300 text-xs leading-relaxed"></textarea>
+        </div>
+      </div>
+
+      <div class="mt-5 pt-3 border-t flex flex-wrap justify-end items-center gap-2">
+        <button type="button" onclick="closeWhatsAppModal()" class="px-4 py-2 border rounded-lg text-xs font-semibold hover:bg-slate-50" data-i18n="cancelBtn">Batal</button>
+        <button type="button" onclick="copyWAMessage()" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition" title="Salin Pesan ke Clipboard">
+          <i class="fa-solid fa-copy"></i> <span>Salin Pesan</span>
+        </button>
+        <a id="wa-direct-send-btn" href="#" target="_blank" rel="noopener noreferrer" onclick="onWhatsAppLinkClicked(event)" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+          <i class="fa-brands fa-whatsapp text-sm"></i> <span>Buka WhatsApp</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8. MAINTENANCE MODAL -->
+  <div id="maintenance-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 480px;">
+      <div class="flex justify-between items-center pb-3 border-b">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-screwdriver-wrench text-teal-800 text-lg"></i>
+          <h3 class="text-base font-bold text-slate-800">Tambah Jadwal Maintenance</h3>
+        </div>
+        <button type="button" onclick="closeMaintenanceModal()" class="text-slate-400 hover:text-slate-600">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <form onsubmit="handleMaintenanceSubmit(event)" class="mt-4 space-y-3 text-xs">
+        <div>
+          <label class="block font-semibold mb-1 text-slate-700">Kamar *</label>
+          <select id="mnt-input-room" class="w-full border rounded-lg p-2.5 bg-white border-slate-300"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold mb-1 text-slate-700">Kategori Pekerjaan *</label>
+            <select id="mnt-input-category" onchange="onMaintenanceCategoryChange()" class="w-full border rounded-lg p-2.5 bg-white border-slate-300">
+              <option value="ac">Servis & Cuci AC</option>
+              <option value="cleaning">Deep Cleaning Kamar</option>
+              <option value="weekly_clean">Pembersihan Mingguan</option>
+              <option value="other">Pengecekan Fasilitas / Lainnya</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold mb-1 text-slate-700">Siklus Rutin *</label>
+            <select id="mnt-input-interval" onchange="calcMaintenanceNextDate()" class="w-full border rounded-lg p-2.5 bg-white border-slate-300 font-semibold">
+              <option value="90">3 Bulan (90 Hari)</option>
+              <option value="30">1 Bulan (30 Hari)</option>
+              <option value="14">2 Minggu (14 Hari)</option>
+              <option value="7">1 Minggu (7 Hari)</option>
+              <option value="180">6 Bulan (180 Hari)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold mb-1 text-slate-700">Nama Pekerjaan *</label>
+          <input type="text" id="mnt-input-task-name" value="Servis & Cuci AC" required class="w-full border rounded-lg p-2.5 border-slate-300">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold mb-1 text-slate-700">Tgl Pengerjaan Terakhir *</label>
+            <input type="date" id="mnt-input-last-date" onchange="calcMaintenanceNextDate()" required class="w-full border rounded-lg p-2.5 font-mono border-slate-300">
+          </div>
+          <div>
+            <label class="block font-semibold mb-1 text-slate-700">Biaya Servis (Rp)</label>
+            <input type="number" id="mnt-input-cost" placeholder="75000" class="w-full border rounded-lg p-2.5 font-mono border-slate-300">
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold mb-1 text-slate-700">Teknisi / Petugas</label>
+          <input type="text" id="mnt-input-tech" placeholder="Contoh: Teknisi AC Wahyu" class="w-full border rounded-lg p-2.5 border-slate-300">
+        </div>
+        <div>
+          <label class="block font-semibold mb-1 text-slate-700">Keterangan / Catatan</label>
+          <textarea id="mnt-input-notes" rows="2" placeholder="Catatan servis, suku cadang, atau nomor kontak teknisi" class="w-full border rounded-lg p-2.5 border-slate-300"></textarea>
+        </div>
+        <div class="p-2.5 bg-teal-50 border border-teal-200 rounded-lg flex items-center justify-between">
+          <span class="text-teal-800 text-[11px] font-semibold">Jadwal Servis Berikutnya:</span>
+          <strong id="mnt-preview-next-date" class="text-teal-900 font-mono text-sm">-</strong>
+        </div>
+        <div class="flex items-center gap-2 pt-1">
+          <input type="checkbox" id="mnt-check-record-expense" class="rounded text-teal-800 focus:ring-teal-700">
+          <label for="mnt-check-record-expense" class="text-slate-600 text-xs cursor-pointer">Catat langsung ke Biaya Operasional Kost</label>
+        </div>
+
+        <div class="pt-2 flex justify-end gap-2 border-t">
+          <button type="button" onclick="closeMaintenanceModal()" class="px-4 py-2 border rounded-lg hover:bg-slate-50">Batal</button>
+          <button type="submit" class="px-5 py-2 bg-teal-800 hover:bg-teal-900 text-white font-bold rounded-lg shadow-sm transition">
+            Simpan Jadwal
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 9. CONFIG GOOGLE SHEETS & CODE.GS MODAL -->
+  <div id="config-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width: 580px;">
+      <div class="flex justify-between items-center pb-3 border-b mb-3">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-cloud text-teal-800 text-lg"></i>
+          <h3 class="text-base font-bold text-slate-800" data-i18n="configHeading">Pengaturan Google Sheets (Code.gs)</h3>
+        </div>
+        <button type="button" onclick="closeConfigModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+
+      <div class="space-y-4 text-xs">
+        <div>
+          <label class="block font-semibold mb-1 text-slate-700">Web App URL Google Apps Script (/exec):</label>
+          <input type="url" id="input-api-url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full border rounded-lg p-2.5 text-xs font-mono border-slate-300 focus:ring-1 focus:ring-teal-700">
+          <p class="text-[11px] text-slate-500 mt-1">URL ini diperoleh dari deployment Apps Script Google Sheets Anda.</p>
+        </div>
+
+        <!-- CODE.GS TEMPLATE DOWNLOAD & COPY SECTION -->
+        <div class="p-3.5 bg-slate-50 border rounded-xl space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-slate-800 flex items-center gap-1.5">
+              <i class="fa-solid fa-code text-teal-800"></i> Backend Script (Code.gs) Terbaru
+            </span>
+            <button type="button" onclick="copyAppsScriptTemplate()" class="px-3 py-1.5 bg-teal-800 hover:bg-teal-900 text-white rounded-lg font-bold text-xs flex items-center gap-1.5 shadow-2xs transition">
+              <i class="fa-solid fa-copy"></i> <span>Salin Code.gs</span>
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-600 leading-relaxed">
+            Script ini mendukung otomatisasi 7 sheet (Rooms, Bookings, History, Expenses, Maintenance, Payments, Users), Check-in, Booking (Akan Terhuni), Pembatalan/Refund DP, Deposit/Jaminan, Perpanjangan sewa, Update Penghuni, Check-out, dan Pelunasan.
+          </p>
+          <textarea id="apps-script-code-area" readonly rows="4" class="w-full p-2 border rounded-lg font-mono text-[10px] bg-white text-slate-600 focus:outline-none cursor-pointer" onclick="this.select()" title="Klik untuk memilih seluruh teks"></textarea>
+          <div class="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+            <span>File lokal tersedia: <strong class="text-slate-700 font-mono">/code.gs</strong></span>
+            <a href="/code.gs" download="code.gs" class="text-teal-800 font-bold hover:underline flex items-center gap-1">
+              <i class="fa-solid fa-download"></i> Unduh File code.gs
+            </a>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between text-xs pt-1">
+          <button type="button" onclick="refreshDataFromCloud()" class="text-teal-700 font-bold hover:underline flex items-center gap-1">
+            <i class="fa-solid fa-arrows-rotate"></i> Sinkronkan Sekarang
+          </button>
+          <span class="text-slate-400 text-[11px]">ComfyZone Lombok 360</span>
+        </div>
+      </div>
+
+      <div class="mt-5 pt-3 border-t flex justify-end gap-2">
+        <button type="button" onclick="closeConfigModal()" class="px-4 py-2 border rounded-lg text-xs font-semibold hover:bg-slate-50" data-i18n="closeBtn">Tutup</button>
+        <button type="button" id="btn-save-api-url" onclick="saveApiUrl()" class="px-4 py-2 bg-teal-800 hover:bg-teal-900 text-white font-bold rounded-lg text-xs shadow-sm transition" data-i18n="btnSaveConnect">Simpan URL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOAD JAVASCRIPT MODULES DENGAN CACHE BUSTING -->
+  <script src="/data.js?v=4.1"></script>
+  <script src="/charts.js?v=4.1"></script>
+  <script src="/whatsapp.js?v=4.1"></script>
+  <script src="/receipt.js?v=4.1"></script>
+  <script src="/reports.js?v=4.1"></script>
+  <script src="/notifications.js?v=4.1"></script>
+  <script src="/maintenance.js?v=4.1"></script>
+  <script src="/gas-template.js?v=4.1"></script>
+  <script src="/actions.js?v=4.1"></script>
+
+  <script>
+    // Inisialisasi textarea template Code.gs saat halaman dimuat
+    window.addEventListener("DOMContentLoaded", () => {
+      const ta = document.getElementById("apps-script-code-area");
+      if (ta && typeof COMFYZONE_APPS_SCRIPT_CODE !== 'undefined') {
+        ta.value = COMFYZONE_APPS_SCRIPT_CODE;
+      }
+    });
+
+    // Register Service Worker for PWA
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js?v=4.1')
+          .then((reg) => {
+            reg.update();
+            console.log('PWA ServiceWorker registered');
+          })
+          .catch((err) => console.log('PWA ServiceWorker registration failed:', err));
+      });
+    }
+
+    let deferredPWAEvent = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPWAEvent = e;
+      const btn = document.getElementById('btn-install-pwa');
+      if (btn) btn.classList.remove('hidden');
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredPWAEvent = null;
+      const btn = document.getElementById('btn-install-pwa');
+      if (btn) btn.classList.add('hidden');
+    });
+
+    function promptPWAInstall() {
+      if (deferredPWAEvent) {
+        deferredPWAEvent.prompt();
+        deferredPWAEvent.userChoice.then((choice) => {
+          if (choice.outcome === 'accepted') {
+            console.log('User installed ComfyZone Lombok PWA');
+          }
+          deferredPWAEvent = null;
+        });
+      } else {
+        alert("Untuk memasang aplikasi ComfyZone Lombok:\n\n1. Ketuk ikon titik tiga (⋮) di Chrome Android atau ikon Share di Safari iOS.\n2. Pilih 'Install aplikasi' atau 'Tambahkan ke Layar Utama'.\n3. ComfyZone Lombok akan otomatis terpasang sebagai aplikasi utuh!");
+      }
+    }
+  </script>
+</body>
+</html>
