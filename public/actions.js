@@ -10,7 +10,7 @@ const i18nDict = {
     navExpenses: "Operasional", navMaintenance: "Maintenance", navUsers: "Pengguna",
     btnInstall: "Install", btnSync: "Sinkron", syncTitle: "Sinkronkan Ulang",
     syncingText: "Menyinkronkan data dengan Google Sheets...",
-    alertTitle: "Perhatian: Ada Kamar yang Mendekati Jatuh Tempo (H-7 atau Kurang)!",
+    alertTitle: "Perhatian: Jadwal Jatuh Tempo (H-14, H-10, H-7, H-3) & Kamar Nunggak!",
     btnViewAll: "Lihat Semua",
     periodTitle: "Periode Laporan Keuangan", btnToday: "Hari Ini", btn7Days: "Seminggu",
     btnMonth: "Bulan Ini", btnPrevMonth: "Bulan Lalu", btnYear: "Tahun Ini", btnByDate: "By Date",
@@ -22,7 +22,7 @@ const i18nDict = {
     cardRevenue: "Revenue", cardExpenses: "Operasional",
     cardProfit: "Laba Bersih", cardProfitSub: "Net Profit", cardOccupancy: "Okupansi", chartOccTitle: "Status 26 Kamar",
     chartFinTitle: "Grafik Keuangan", mapTitle: "Denah Cepat (Lantai 1 & 2)",
-    legendOccupied: "Terhuni", legendBooked: "Akan Terhuni", legendH7: "H-7", legendOverdue: "Overdue", legendVacant: "Kosong",
+    legendOccupied: "Terhuni", legendBooked: "Akan Terhuni", legendH7: "Akan Jatuh Tempo", legendOverdue: "Nunggak", legendVacant: "Kosong",
     roomsTabHeading: "Daftar Seluruh 26 Kamar",
     roomsTabSub: "Lantai 1 & 2 langsung tampil", btnResetRooms: "Reset 26 Kamar",
     floor1Heading: "LANTAI 1 (12 Kamar)", floor2Heading: "LANTAI 2 (14 Kamar)",
@@ -58,7 +58,7 @@ const i18nDict = {
     navExpenses: "Expenses", navMaintenance: "Maintenance", navUsers: "Users",
     btnInstall: "Install", btnSync: "Sync", syncTitle: "Sync Now",
     syncingText: "Syncing data with Google Sheets...",
-    alertTitle: "Attention: Rooms Due Soon (within 7 Days or Overdue)!",
+    alertTitle: "Attention: Leases Due (14, 10, 7, 3 Days) & Overdue Rooms!",
     btnViewAll: "View All",
     periodTitle: "Financial Report Period", btnToday: "Today", btn7Days: "Last 7 Days",
     btnMonth: "This Month", btnPrevMonth: "Last Month", btnYear: "This Year", btnByDate: "By Date",
@@ -70,7 +70,7 @@ const i18nDict = {
     cardRevenue: "Revenue", cardExpenses: "Expenses",
     cardProfit: "Net Profit", cardProfitSub: "Net Profit", cardOccupancy: "Occupancy", chartOccTitle: "26 Rooms Status",
     chartFinTitle: "Financial Chart", mapTitle: "Quick Floor Map (Floors 1 & 2)",
-    legendOccupied: "Occupied", legendBooked: "Booked", legendH7: "Due H-7", legendOverdue: "Overdue", legendVacant: "Vacant",
+    legendOccupied: "Occupied", legendBooked: "Booked", legendH7: "Due Soon", legendOverdue: "Overdue", legendVacant: "Vacant",
     roomsTabHeading: "All 26 Rooms Directory",
     roomsTabSub: "Floors 1 & 2 displayed directly", btnResetRooms: "Reset 26 Rooms",
     floor1Heading: "FLOOR 1 (12 Rooms)", floor2Heading: "FLOOR 2 (14 Rooms)",
@@ -217,26 +217,34 @@ function renderRooms() {
     const bookings = Array.isArray(r.bookings) ? r.bookings : [];
     const hasBookings = bookings.length > 0;
     const days = isOccupied ? getDaysRemaining(r.tenant.endDate) : null;
+    const hasBalance = isOccupied && Number(r.tenant.balance || 0) > 0;
+    const isNunggak = isOccupied && (days < 0 || hasBalance);
     let badge = "";
 
     if (isOccupied) {
       if (days < 0) {
-        badge = `<span class="bg-rose-100 text-rose-700 font-bold px-2 py-0.5 rounded text-[10px]">Overdue ${Math.abs(days)}d</span>`;
+        badge = `<span class="bg-red-600 text-white font-black px-2 py-0.5 rounded text-[10px]">Nunggak ${Math.abs(days)}h</span>`;
       } else if (days === 0) {
-        badge = `<span class="bg-rose-100 text-rose-700 font-bold px-2 py-0.5 rounded text-[10px]">${currentLang === 'id' ? 'Hari Ini' : 'Today'}</span>`;
+        badge = `<span class="bg-orange-600 text-white font-black px-2 py-0.5 rounded text-[10px]">${currentLang === 'id' ? 'Hari Ini' : 'Today'}</span>`;
+      } else if (days <= 3) {
+        badge = `<span class="bg-orange-100 text-orange-800 border border-orange-300 font-bold px-2 py-0.5 rounded text-[10px]">H-${days} (${days} ${currentLang === 'id' ? 'Hari' : 'Days'})</span>`;
       } else if (days <= 7) {
-        badge = `<span class="bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded text-[10px]">${days} ${currentLang === 'id' ? 'Hari Lagi' : 'Days Left'}</span>`;
+        badge = `<span class="bg-amber-100 text-amber-800 border border-amber-300 font-bold px-2 py-0.5 rounded text-[10px]">H-${days} (${days} ${currentLang === 'id' ? 'Hari' : 'Days'})</span>`;
+      } else if (days <= 10) {
+        badge = `<span class="bg-indigo-100 text-indigo-800 border border-indigo-300 font-bold px-2 py-0.5 rounded text-[10px]">H-${days} (${days} ${currentLang === 'id' ? 'Hari' : 'Days'})</span>`;
+      } else if (days <= 14) {
+        badge = `<span class="bg-teal-100 text-teal-800 border border-teal-300 font-bold px-2 py-0.5 rounded text-[10px]">H-${days} (${days} ${currentLang === 'id' ? 'Hari' : 'Days'})</span>`;
       }
     }
 
     const statusBadgeClass = isOccupied
-      ? 'bg-emerald-100 text-emerald-800'
+      ? (isNunggak ? 'bg-red-600 text-white' : 'bg-emerald-100 text-emerald-800')
       : (hasBookings ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-500');
     const statusBadgeText = isOccupied
-      ? (currentLang === 'id' ? 'Terhuni' : 'Occupied')
+      ? (isNunggak ? (currentLang === 'id' ? 'Nunggak' : 'Overdue') : (currentLang === 'id' ? 'Terhuni' : 'Occupied'))
       : (hasBookings ? (currentLang === 'id' ? 'Akan Terhuni' : 'Booked') : (currentLang === 'id' ? 'Kosong' : 'Vacant'));
     const cardBorderClass = isOccupied
-      ? 'border-slate-300'
+      ? (isNunggak ? 'border-red-400 bg-red-50/25' : 'border-slate-300')
       : (hasBookings ? 'border-sky-300 bg-sky-50/15' : 'border-dashed border-teal-300 bg-teal-50/20');
 
     const bookingsBlock = hasBookings ? `
@@ -310,8 +318,8 @@ function renderRooms() {
               <div class="mt-2 flex flex-wrap justify-between items-center gap-1">
                 <div>${badge}</div>
                 ${Number(r.tenant.balance) > 0 ? `
-                  <span class="text-[10px] font-bold text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded border border-rose-200" title="${currentLang === 'id' ? 'Sisa Belum Lunas' : 'Remaining Balance'}">
-                    ${currentLang === 'id' ? 'Sisa:' : 'Bal:'} Rp ${Number(r.tenant.balance).toLocaleString('id-ID')}
+                  <span class="text-[10px] font-black text-white bg-red-600 px-1.5 py-0.5 rounded border border-red-700" title="${currentLang === 'id' ? 'Nunggak / Sisa Belum Lunas' : 'Remaining Balance'}">
+                    ${currentLang === 'id' ? 'Nunggak:' : 'Bal:'} Rp ${Number(r.tenant.balance).toLocaleString('id-ID')}
                   </span>
                 ` : `
                   <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
@@ -1773,9 +1781,13 @@ function showRoomDetail(roomNum) {
     const days = getDaysRemaining(t.endDate);
     let expiryBadge = "";
     if (days < 0) {
-      expiryBadge = `<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold">Overdue ${Math.abs(days)} ${currentLang === 'id' ? 'hari' : 'days'}</span>`;
+      expiryBadge = `<span class="px-2 py-0.5 rounded bg-red-600 text-white font-black">Nunggak ${Math.abs(days)} ${currentLang === 'id' ? 'hari' : 'days'}</span>`;
+    } else if (days <= 3) {
+      expiryBadge = `<span class="px-2 py-0.5 rounded bg-orange-100 text-orange-800 font-bold">H-${days} (${days} ${currentLang === 'id' ? 'hari lagi' : 'days left'})</span>`;
     } else if (days <= 7) {
-      expiryBadge = `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">${days} ${currentLang === 'id' ? 'hari lagi' : 'days left'}</span>`;
+      expiryBadge = `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">H-${days} (${days} ${currentLang === 'id' ? 'hari lagi' : 'days left'})</span>`;
+    } else if (days <= 14) {
+      expiryBadge = `<span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold">H-${days} (${days} ${currentLang === 'id' ? 'hari lagi' : 'days left'})</span>`;
     } else {
       expiryBadge = `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">${days} ${currentLang === 'id' ? 'hari lagi' : 'days left'}</span>`;
     }
@@ -2424,9 +2436,14 @@ function renderQuickGrid() {
     if (isOccupied) {
       subLabel = r.tenant.name.split(' ')[0];
       const days = getDaysRemaining(r.tenant.endDate);
+      const hasBalance = Number(r.tenant.balance || 0) > 0;
       if (days < 0) {
-        bgClass = "bg-rose-100 text-rose-800 border-rose-400 font-black animate-pulse hover:bg-rose-200";
-      } else if (days <= 7) {
+        bgClass = "bg-red-100 text-red-800 border-red-500 font-black animate-pulse hover:bg-red-200";
+      } else if (hasBalance) {
+        bgClass = "bg-red-100 text-red-800 border-red-400 font-black hover:bg-red-200";
+      } else if (days <= 3) {
+        bgClass = "bg-orange-100 text-orange-800 border-orange-400 font-bold hover:bg-orange-200";
+      } else if (days <= 14) {
         bgClass = "bg-amber-100 text-amber-800 border-amber-400 font-bold hover:bg-amber-200";
       } else {
         bgClass = "bg-teal-100 text-teal-800 border-teal-300 font-bold hover:bg-teal-200";

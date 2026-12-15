@@ -1,5 +1,5 @@
 // ComfyZone Lombok PWA Service Worker - Network First
-const CACHE_NAME = 'comfyzone-lombok-v4.1';
+const CACHE_NAME = 'comfyzone-lombok-v4.3';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

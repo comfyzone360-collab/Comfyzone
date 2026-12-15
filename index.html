@@ -158,7 +158,7 @@
         <div class="flex justify-between items-center">
           <h3 class="text-sm font-bold text-amber-900 flex items-center gap-2" data-i18n="alertTitle">
             <i class="fa-solid fa-triangle-exclamation text-amber-600"></i>
-            <span>Perhatian: Ada Kamar yang Mendekati Jatuh Tempo (H-7 atau Kurang)!</span>
+            <span>Perhatian: Jadwal Jatuh Tempo (H-14, H-10, H-7, H-3) & Kamar Nunggak!</span>
           </h3>
           <button onclick="openNotificationModal()" class="text-xs font-bold text-amber-800 hover:underline">
             <span data-i18n="btnViewAll">Lihat Semua</span> <i class="fa-solid fa-arrow-right text-[10px]"></i>
@@ -384,8 +384,8 @@
             <div class="flex flex-wrap items-center gap-3 text-xs">
               <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-teal-500 inline-block"></span> <span data-i18n="legendOccupied">Terhuni</span></span>
               <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-500 inline-block"></span> <span data-i18n="legendBooked">Akan Terhuni</span></span>
-              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> <span data-i18n="legendH7">H-7</span></span>
-              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> <span data-i18n="legendOverdue">Overdue</span></span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> <span data-i18n="legendH7">Akan Jatuh Tempo</span></span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-red-600 inline-block"></span> <span data-i18n="legendOverdue">Nunggak</span></span>
               <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-300 inline-block"></span> <span data-i18n="legendVacant">Kosong</span></span>
             </div>
           </div>
@@ -1099,7 +1099,7 @@
 
   <!-- 5. NOTIFICATION MODAL (LONCENG) -->
   <div id="notification-modal" class="modal-overlay">
-    <div class="modal-content" style="max-width: 540px;">
+    <div class="modal-content" style="max-width: 620px;">
       <div class="flex justify-between items-center pb-3 border-b">
         <div class="flex items-center gap-2">
           <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center font-bold">
@@ -1321,15 +1321,15 @@
   </div>
 
   <!-- LOAD JAVASCRIPT MODULES DENGAN CACHE BUSTING -->
-  <script src="/data.js?v=4.1"></script>
-  <script src="/charts.js?v=4.1"></script>
-  <script src="/whatsapp.js?v=4.1"></script>
-  <script src="/receipt.js?v=4.1"></script>
-  <script src="/reports.js?v=4.1"></script>
-  <script src="/notifications.js?v=4.1"></script>
-  <script src="/maintenance.js?v=4.1"></script>
-  <script src="/gas-template.js?v=4.1"></script>
-  <script src="/actions.js?v=4.1"></script>
+  <script src="/data.js?v=4.3"></script>
+  <script src="/charts.js?v=4.3"></script>
+  <script src="/whatsapp.js?v=4.3"></script>
+  <script src="/receipt.js?v=4.3"></script>
+  <script src="/reports.js?v=4.3"></script>
+  <script src="/notifications.js?v=4.3"></script>
+  <script src="/maintenance.js?v=4.3"></script>
+  <script src="/gas-template.js?v=4.3"></script>
+  <script src="/actions.js?v=4.3"></script>
 
   <script>
     // Inisialisasi textarea template Code.gs saat halaman dimuat
@@ -1343,7 +1343,7 @@
     // Register Service Worker for PWA
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js?v=4.1')
+        navigator.serviceWorker.register('/sw.js?v=4.3')
           .then((reg) => {
             reg.update();
             console.log('PWA ServiceWorker registered');
