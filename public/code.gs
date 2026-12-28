@@ -394,7 +394,7 @@ function doPost(e) {
           sRooms.getRange(i + 1, 4).setValue("OCCUPIED");
           sRooms.getRange(i + 1, 5).setValue(rate);
           sRooms.getRange(i + 1, 6).setValue(t.name);
-          sRooms.getRange(i + 1, 7).setValue(t.phone);
+          sRooms.getRange(i + 1, 7).setValue(sanitizeSheetText(t.phone));
           sRooms.getRange(i + 1, 8).setValue(t.email || "");
           sRooms.getRange(i + 1, 9).setValue(t.nik || "");
           sRooms.getRange(i + 1, 10).setValue(t.startDate);
@@ -415,7 +415,7 @@ function doPost(e) {
 
       const sHist = ss.getSheetByName("History");
       sHist.appendRow([
-        trxId, rNum, t.name, t.phone, t.email || "", t.nik || "",
+        trxId, rNum, t.name, sanitizeSheetText(t.phone), t.email || "", t.nik || "",
         t.startDate, t.endDate, dur, rate,
         totalRent, paid, bal, payStatus,
         checkinDate, "", "AKTIF", "Check-In Baru" + (depositAmt > 0 ? (" + Deposit Rp " + depositAmt) : ""),
@@ -467,7 +467,7 @@ function doPost(e) {
 
       const sBook = ss.getSheetByName("Bookings");
       sBook.appendRow([
-        bookingId, trxId, rNum, b.name || "", b.phone || "", b.email || "", b.nik || "",
+        bookingId, trxId, rNum, b.name || "", sanitizeSheetText(b.phone || ""), b.email || "", b.nik || "",
         b.startDate || "", b.endDate || "", dur, rate, totalRent,
         paid, bal, dep, depNote,
         payStatus, "BOOKED", createdAt, b.notes || ""
@@ -475,7 +475,7 @@ function doPost(e) {
 
       const sHist = ss.getSheetByName("History");
       sHist.appendRow([
-        trxId, rNum, b.name || "", b.phone || "", b.email || "", b.nik || "",
+        trxId, rNum, b.name || "", sanitizeSheetText(b.phone || ""), b.email || "", b.nik || "",
         b.startDate || "", b.endDate || "", dur, rate,
         totalRent, paid, bal, payStatus,
         "", "", "BOOKING", b.notes || ("Booking Masuk " + (b.startDate || "")),
@@ -546,7 +546,7 @@ function doPost(e) {
           sRooms.getRange(i + 1, 4).setValue("OCCUPIED");
           if (rate) sRooms.getRange(i + 1, 5).setValue(rate);
           sRooms.getRange(i + 1, 6).setValue(t.name || "");
-          sRooms.getRange(i + 1, 7).setValue(t.phone || "");
+          sRooms.getRange(i + 1, 7).setValue(sanitizeSheetText(t.phone || ""));
           sRooms.getRange(i + 1, 8).setValue(t.email || "");
           sRooms.getRange(i + 1, 9).setValue(t.nik || "");
           sRooms.getRange(i + 1, 10).setValue(t.startDate || checkinDate);
@@ -663,54 +663,102 @@ function doPost(e) {
 
       const sPay = ss.getSheetByName("Payments");
       const pData = sPay ? sPay.getDataRange().getValues() : [];
+      let existingForfeitRow = -1;
+      let existingRefundRow = -1;
+      let existingDepRefundRow = -1;
       for (let i = 1; i < pData.length; i++) {
         const pTrx = String(pData[i][9] || "").trim();
         const pRoom = String(pData[i][2] || "").trim();
         const pName = String(pData[i][3] || "").trim();
         const pCat = String(pData[i][10] || "").toLowerCase();
-        if (pCat === "forfeited_dp" || pCat === "dp_refund" || pCat === "deposit_refund") continue;
+        const pDate = formatDate(pData[i][12] || pData[i][1]);
+        const pAmt = Number(pData[i][5]) || 0;
+        const matchSameTrx = trxId && pTrx === trxId;
+
+        if (pCat === "forfeited_dp") {
+          if (matchSameTrx || (pRoom === rNum && pName === tenantName && pDate === cancelDate && pAmt === dpForfeited)) {
+            existingForfeitRow = i + 1;
+          }
+          continue;
+        }
+        if (pCat === "dp_refund") {
+          if (matchSameTrx || (pRoom === rNum && pName === tenantName && pDate === cancelDate && pAmt === dpRefunded)) {
+            existingRefundRow = i + 1;
+          }
+          continue;
+        }
+        if (pCat === "deposit_refund") {
+          if (matchSameTrx || (pRoom === rNum && pName === tenantName && pDate === cancelDate && pAmt === depositRefunded)) {
+            existingDepRefundRow = i + 1;
+          }
+          continue;
+        }
+
         const pChecked = pData[i][11];
         const isPendingFlag = (pChecked === false || String(pChecked).toLowerCase() === "false");
-        if ((trxId && pTrx === trxId) || (pRoom === rNum && pName === tenantName && (isPendingFlag || isTenantCancel))) {
+        // Jika ada trxId, batalkan HANYA transaksi trxId tsb agar pembayaran perpanjangan lama tidak ikut terhapus!
+        const shouldCancel = trxId
+          ? matchSameTrx
+          : (pRoom === rNum && pName === tenantName && (isPendingFlag || isTenantCancel));
+        if (shouldCancel) {
           sPay.getRange(i + 1, 12).setValue("CANCELED");
         }
       }
 
       if (dpForfeited > 0) {
-        sPay.appendRow([
-          "PAY-FRF-" + Date.now(),
-          cancelDate,
-          rNum, tenantName,
-          "DP Hangus (Batal Booking)",
-          dpForfeited, "Transfer / Tunai",
-          cancelSummary,
-          "Admin",
-          trxId, "forfeited_dp", true, cancelDate
-        ]);
+        if (existingForfeitRow !== -1) {
+          sPay.getRange(existingForfeitRow, 6).setValue(dpForfeited);
+          sPay.getRange(existingForfeitRow, 8).setValue(cancelSummary);
+          sPay.getRange(existingForfeitRow, 12).setValue(true);
+          sPay.getRange(existingForfeitRow, 13).setValue(cancelDate);
+        } else {
+          sPay.appendRow([
+            "PAY-FRF-" + Date.now(),
+            cancelDate,
+            rNum, tenantName,
+            "DP Hangus (Batal Booking)",
+            dpForfeited, "Transfer / Tunai",
+            cancelSummary,
+            "Admin",
+            trxId, "forfeited_dp", true, cancelDate
+          ]);
+        }
+      } else if (existingForfeitRow !== -1) {
+        sPay.deleteRow(existingForfeitRow);
       }
+
       if (dpRefunded > 0) {
-        sPay.appendRow([
-          "PAY-RFD-" + (Date.now() + 1),
-          cancelDate,
-          rNum, tenantName,
-          "Pengembalian DP",
-          dpRefunded, "Transfer / Tunai",
-          "Refund DP pembatalan booking Kamar " + rNum,
-          "Admin",
-          trxId, "dp_refund", false, cancelDate
-        ]);
+        if (existingRefundRow !== -1) {
+          sPay.getRange(existingRefundRow, 6).setValue(dpRefunded);
+          sPay.getRange(existingRefundRow, 8).setValue("Refund DP pembatalan booking Kamar " + rNum);
+        } else {
+          sPay.appendRow([
+            "PAY-RFD-" + (Date.now() + 1),
+            cancelDate,
+            rNum, tenantName,
+            "Pengembalian DP",
+            dpRefunded, "Transfer / Tunai",
+            "Refund DP pembatalan booking Kamar " + rNum,
+            "Admin",
+            trxId, "dp_refund", false, cancelDate
+          ]);
+        }
       }
       if (depositRefunded > 0) {
-        sPay.appendRow([
-          "PAY-DRF-" + (Date.now() + 2),
-          cancelDate,
-          rNum, tenantName,
-          "Pengembalian Deposit",
-          depositRefunded, "Transfer / Tunai",
-          "Pengembalian deposit pembatalan booking Kamar " + rNum,
-          "Admin",
-          trxId, "deposit_refund", false, cancelDate
-        ]);
+        if (existingDepRefundRow !== -1) {
+          sPay.getRange(existingDepRefundRow, 6).setValue(depositRefunded);
+        } else {
+          sPay.appendRow([
+            "PAY-DRF-" + (Date.now() + 2),
+            cancelDate,
+            rNum, tenantName,
+            "Pengembalian Deposit",
+            depositRefunded, "Transfer / Tunai",
+            "Pengembalian deposit pembatalan booking Kamar " + rNum,
+            "Admin",
+            trxId, "deposit_refund", false, cancelDate
+          ]);
+        }
       }
     }
 
@@ -726,7 +774,7 @@ function doPost(e) {
       for (let i = 1; i < bData.length; i++) {
         if ((bookingId && String(bData[i][0]).trim() === bookingId) || (trxId && String(bData[i][1]).trim() === trxId)) {
           if (b.name) sBook.getRange(i + 1, 4).setValue(b.name);
-          if (b.phone !== undefined) sBook.getRange(i + 1, 5).setValue(b.phone);
+          if (b.phone !== undefined) sBook.getRange(i + 1, 5).setValue(sanitizeSheetText(b.phone));
           if (b.email !== undefined) sBook.getRange(i + 1, 6).setValue(b.email);
           if (b.nik !== undefined) sBook.getRange(i + 1, 7).setValue(b.nik);
           if (b.startDate) sBook.getRange(i + 1, 8).setValue(b.startDate);
@@ -746,7 +794,7 @@ function doPost(e) {
       for (let i = 1; i < hData.length; i++) {
         if ((trxId && String(hData[i][0]).trim() === trxId) || (String(hData[i][1]).trim() === rNum && String(hData[i][16]).toUpperCase() === "BOOKING")) {
           if (b.name) sHist.getRange(i + 1, 3).setValue(b.name);
-          if (b.phone !== undefined) sHist.getRange(i + 1, 4).setValue(b.phone);
+          if (b.phone !== undefined) sHist.getRange(i + 1, 4).setValue(sanitizeSheetText(b.phone));
           if (b.email !== undefined) sHist.getRange(i + 1, 5).setValue(b.email);
           if (b.nik !== undefined) sHist.getRange(i + 1, 6).setValue(b.nik);
           if (b.startDate) sHist.getRange(i + 1, 7).setValue(b.startDate);
@@ -836,7 +884,7 @@ function doPost(e) {
 
       const sHist = ss.getSheetByName("History");
       sHist.appendRow([
-        trxId, rNum, t.name || "", t.phone || "", t.email || "", t.nik || "",
+        trxId, rNum, t.name || "", sanitizeSheetText(t.phone || ""), t.email || "", t.nik || "",
         t.startDate || "", newEndDate, payload.addMonths || 1, Number(t.pricePerMonth) || 0,
         renewPayment, renewPayment, 0, "LUNAS",
         todayStr, "", "AKTIF", `Perpanjangan +${payload.addMonths || 1} Bulan`,
@@ -869,7 +917,7 @@ function doPost(e) {
       for (let i = 1; i < rData.length; i++) {
         if (String(rData[i][0]).trim() === rNum) {
           if (t.name) sRooms.getRange(i + 1, 6).setValue(t.name);
-          if (t.phone) sRooms.getRange(i + 1, 7).setValue(t.phone);
+          if (t.phone) sRooms.getRange(i + 1, 7).setValue(sanitizeSheetText(t.phone));
           if (t.email !== undefined) sRooms.getRange(i + 1, 8).setValue(t.email);
           if (t.nik !== undefined) sRooms.getRange(i + 1, 9).setValue(t.nik);
           if (t.startDate) sRooms.getRange(i + 1, 10).setValue(t.startDate);
@@ -891,7 +939,7 @@ function doPost(e) {
         const matchRoom = String(hData[i][1]).trim() === rNum && String(hData[i][16]).trim() === "AKTIF";
         if (matchTrx || matchRoom) {
           if (t.name) sHist.getRange(i + 1, 3).setValue(t.name);
-          if (t.phone) sHist.getRange(i + 1, 4).setValue(t.phone);
+          if (t.phone) sHist.getRange(i + 1, 4).setValue(sanitizeSheetText(t.phone));
           if (t.email !== undefined) sHist.getRange(i + 1, 5).setValue(t.email);
           if (t.nik !== undefined) sHist.getRange(i + 1, 6).setValue(t.nik);
           if (t.startDate) sHist.getRange(i + 1, 7).setValue(t.startDate);
@@ -1110,6 +1158,137 @@ function doPost(e) {
       }
     }
 
+    // 9. ADMIN: EDIT & HAPUS HISTORY
+    else if (action === "update_history") {
+      const sHist = ss.getSheetByName("History");
+      const hData = sHist ? sHist.getDataRange().getValues() : [];
+      const h = payload.history || {};
+      const origTrxId = String(payload.originalTrxId || h.trxId || "").trim();
+      const origRoom = String(payload.originalRoomNumber || h.roomNumber || "").trim();
+      const origName = String(payload.originalName || h.name || "").trim();
+      const origStart = formatDate(payload.originalStartDate || h.startDate || "");
+      let updated = false;
+
+      for (let i = 1; i < hData.length; i++) {
+        const rowTrx = String(hData[i][0] || "").trim();
+        const rowRoom = String(hData[i][1] || "").trim();
+        const rowName = String(hData[i][2] || "").trim();
+        const rowStart = formatDate(hData[i][6]);
+        const match = origTrxId
+          ? (rowTrx === origTrxId)
+          : (rowRoom === origRoom && rowName === origName && rowStart === origStart);
+        if (match) {
+          const rIdx = i + 1;
+          sHist.getRange(rIdx, 2).setValue(String(h.roomNumber || rowRoom));
+          sHist.getRange(rIdx, 3).setValue(String(h.name || ""));
+          sHist.getRange(rIdx, 4).setValue(sanitizeSheetText(h.phone || ""));
+          sHist.getRange(rIdx, 5).setValue(String(h.email || ""));
+          sHist.getRange(rIdx, 6).setValue(String(h.nik || ""));
+          sHist.getRange(rIdx, 7).setValue(h.startDate || "");
+          sHist.getRange(rIdx, 8).setValue(h.endDate || "");
+          sHist.getRange(rIdx, 9).setValue(Number(h.durationMonths) || 1);
+          sHist.getRange(rIdx, 10).setValue(Number(h.pricePerMonth) || 0);
+          sHist.getRange(rIdx, 11).setValue(Number(h.totalPayment) || 0);
+          sHist.getRange(rIdx, 12).setValue(Number(h.paidAmount) || 0);
+          sHist.getRange(rIdx, 13).setValue(Number(h.balance) || 0);
+          sHist.getRange(rIdx, 14).setValue(String(h.paymentStatus || (Number(h.balance) > 0 ? "BELUM LUNAS" : "LUNAS")));
+          if (h.checkinDate !== undefined) sHist.getRange(rIdx, 15).setValue(h.checkinDate || "");
+          sHist.getRange(rIdx, 16).setValue(h.checkoutDate || "");
+          sHist.getRange(rIdx, 17).setValue(String(h.status || "AKTIF").toUpperCase());
+          sHist.getRange(rIdx, 18).setValue(String(h.notes || ""));
+          sHist.getRange(rIdx, 19).setValue(Number(h.depositAmount) || 0);
+          sHist.getRange(rIdx, 20).setValue(Number(h.depositRefunded) || 0);
+          sHist.getRange(rIdx, 21).setValue(Number(h.depositForfeited) || 0);
+          if (h.notes !== undefined) sHist.getRange(rIdx, 22).setValue(String(h.notes || ""));
+          updated = true;
+          break;
+        }
+      }
+
+      // Sinkronkan payment DP Hangus jika admin mengoreksi baris History DIBATALKAN
+      if (updated && payload.syncForfeitedPayment) {
+        const sPay = ss.getSheetByName("Payments");
+        const pData = sPay ? sPay.getDataRange().getValues() : [];
+        const newForfeit = Number(payload.dpForfeited) || 0;
+        const targetTrx = String(h.trxId || origTrxId).trim();
+        for (let i = pData.length - 1; i >= 1; i--) {
+          const pTrx = String(pData[i][9] || "").trim();
+          const pCat = String(pData[i][10] || "").toLowerCase();
+          if (pCat === "forfeited_dp" && targetTrx && pTrx === targetTrx) {
+            if (newForfeit <= 0 || String(h.status || "").toUpperCase() !== "DIBATALKAN") {
+              sPay.deleteRow(i + 1);
+            } else {
+              sPay.getRange(i + 1, 6).setValue(newForfeit);
+              sPay.getRange(i + 1, 8).setValue(String(h.notes || ""));
+            }
+          }
+        }
+      }
+    }
+    else if (action === "delete_history") {
+      const sHist = ss.getSheetByName("History");
+      const hData = sHist ? sHist.getDataRange().getValues() : [];
+      const origTrxId = String(payload.trxId || "").trim();
+      const origRoom = String(payload.roomNumber || "").trim();
+      const origName = String(payload.name || "").trim();
+      const origStart = formatDate(payload.startDate || "");
+      const origStatus = String(payload.status || "").toUpperCase();
+      for (let i = hData.length - 1; i >= 1; i--) {
+        const rowTrx = String(hData[i][0] || "").trim();
+        const rowRoom = String(hData[i][1] || "").trim();
+        const rowName = String(hData[i][2] || "").trim();
+        const rowStart = formatDate(hData[i][6]);
+        const rowStatus = String(hData[i][16] || "").toUpperCase();
+        const match = origTrxId
+          ? (rowTrx === origTrxId)
+          : (rowRoom === origRoom && rowName === origName && rowStart === origStart && (!origStatus || rowStatus === origStatus));
+        if (match) {
+          sHist.deleteRow(i + 1);
+          break;
+        }
+      }
+    }
+
+    // 10. ADMIN: EDIT & HAPUS PAYMENTS (Koreksi DP Hangus / Duplikat)
+    else if (action === "update_payment") {
+      const sPay = ss.getSheetByName("Payments");
+      const pData = sPay ? sPay.getDataRange().getValues() : [];
+      const p = payload.payment || {};
+      const payId = String(payload.paymentId || p.id || "").trim();
+      for (let i = 1; i < pData.length; i++) {
+        if (payId && String(pData[i][0] || "").trim() === payId) {
+          if (p.date) sPay.getRange(i + 1, 2).setValue(p.date);
+          if (p.roomNumber) sPay.getRange(i + 1, 3).setValue(String(p.roomNumber));
+          if (p.tenantName !== undefined) sPay.getRange(i + 1, 4).setValue(String(p.tenantName));
+          if (p.type !== undefined) sPay.getRange(i + 1, 5).setValue(String(p.type));
+          if (p.amount !== undefined) sPay.getRange(i + 1, 6).setValue(Number(p.amount) || 0);
+          if (p.method !== undefined) sPay.getRange(i + 1, 7).setValue(String(p.method));
+          if (p.notes !== undefined) sPay.getRange(i + 1, 8).setValue(String(p.notes));
+          if (p.canceled === true) {
+            sPay.getRange(i + 1, 12).setValue("CANCELED");
+          } else if (p.checkedIn !== undefined) {
+            sPay.getRange(i + 1, 12).setValue(Boolean(p.checkedIn));
+          }
+          if (p.effectiveDate) sPay.getRange(i + 1, 13).setValue(p.effectiveDate);
+          break;
+        }
+      }
+    }
+    else if (action === "delete_payment") {
+      const sPay = ss.getSheetByName("Payments");
+      const pData = sPay ? sPay.getDataRange().getValues() : [];
+      const targetIds = Array.isArray(payload.paymentIds)
+        ? payload.paymentIds.map(id => String(id || "").trim()).filter(Boolean)
+        : (payload.paymentId ? [String(payload.paymentId).trim()] : []);
+      if (targetIds.length > 0) {
+        for (let i = pData.length - 1; i >= 1; i--) {
+          if (targetIds.indexOf(String(pData[i][0] || "").trim()) !== -1) {
+            sPay.deleteRow(i + 1);
+          }
+        }
+      }
+    }
+
     return ContentService.createTextOutput(JSON.stringify({
       status: "success",
       action: action,
@@ -1122,6 +1301,13 @@ function doPost(e) {
       message: err.message
     })).setMimeType(ContentService.MimeType.JSON);
   }
+}
+
+function sanitizeSheetText(val) {
+  const s = String(val === undefined || val === null ? "" : val).trim();
+  if (!s || s === "#ERROR!") return "";
+  if (/^[=+\-@]/.test(s)) return "'" + s;
+  return s;
 }
 
 function formatDate(val) {

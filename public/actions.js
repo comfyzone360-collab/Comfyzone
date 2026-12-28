@@ -953,6 +953,24 @@ function confirmBookingCheckin(roomNum, bookingId) {
 }
 
 // ================= BATALKAN BOOKING / SEWA DP (REFUND / HANGUS DP & DEPOSIT) =================
+let isCancelingBooking = false;
+
+function setCancelRefundMode(mode) {
+  const roomNum = document.getElementById("cancel-booking-room")?.value?.trim();
+  const bookingId = document.getElementById("cancel-booking-id")?.value?.trim();
+  const room = rooms.find(r => String(r.number).trim() === roomNum);
+  const target = room
+    ? (bookingId
+        ? (Array.isArray(room.bookings) ? room.bookings.find(b => String(b.id) === bookingId) : null)
+        : room.tenant)
+    : null;
+  if (!target) return;
+  const refundInput = document.getElementById("cancel-dp-refund-input");
+  if (!refundInput) return;
+  refundInput.value = mode === "full" ? String(Math.max(0, Number(target.paidAmount || 0))) : "0";
+  calcCancelBookingPreview();
+}
+
 function openCancelBookingModal(roomNum, bookingId = "") {
   if (isReadOnlyUser()) {
     alert(currentLang === 'id' ? "Mode Hanya Lihat tidak bisa melakukan pembatalan!" : "Read-only mode cannot cancel!");
@@ -978,6 +996,12 @@ function openCancelBookingModal(roomNum, bookingId = "") {
   document.getElementById("cancel-booking-dp-paid").innerText = `Rp ${dpPaid.toLocaleString('id-ID')}`;
   document.getElementById("cancel-booking-deposit-held").innerText = `Rp ${depHeld.toLocaleString('id-ID')}`;
 
+  const warnBox = document.getElementById("cancel-active-tenant-warning");
+  if (warnBox) {
+    if (!bookingId) warnBox.classList.remove("hidden");
+    else warnBox.classList.add("hidden");
+  }
+
   const refundInput = document.getElementById("cancel-dp-refund-input");
   if (refundInput) {
     refundInput.value = "0";
@@ -985,6 +1009,13 @@ function openCancelBookingModal(roomNum, bookingId = "") {
   }
   const reasonEl = document.getElementById("cancel-booking-reason");
   if (reasonEl) reasonEl.value = "";
+
+  const submitBtn = document.getElementById("btn-confirm-cancel-booking");
+  if (submitBtn) {
+    submitBtn.disabled = false;
+    submitBtn.classList.remove("opacity-60", "pointer-events-none");
+  }
+  isCancelingBooking = false;
 
   calcCancelBookingPreview();
   closeDetailModal();
@@ -1030,6 +1061,8 @@ function calcCancelBookingPreview() {
 
 async function handleCancelBookingSubmit(e) {
   e.preventDefault();
+  if (isCancelingBooking) return;
+  const submitBtn = document.getElementById("btn-confirm-cancel-booking");
   try {
     const roomNum = document.getElementById("cancel-booking-room").value.trim();
     const bookingId = (document.getElementById("cancel-booking-id").value || "").trim();
@@ -1063,6 +1096,12 @@ async function handleCancelBookingSubmit(e) {
     const dpForfeited = Math.max(0, dpPaid - dpRefund);
     const todayStr = getTodayLocalStr();
 
+    isCancelingBooking = true;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.classList.add("opacity-60", "pointer-events-none");
+    }
+
     // 1. Hapus booking atau kosongkan kamar jika targetnya penghuni berjalan
     if (isBookingTarget) {
       rooms[roomIndex].bookings.splice(bIndex, 1);
@@ -1072,12 +1111,17 @@ async function handleCancelBookingSubmit(e) {
     }
     safeSet("comfyzone_master_rooms", rooms);
 
-    // 2. Tandai History sebagai DIBATALKAN
-    const histIdx = history.findIndex(h =>
-      (target.trxId && h.trxId === target.trxId) ||
-      (isBookingTarget && target.id && h.bookingId === target.id) ||
-      (String(h.roomNumber).trim() === roomNum && h.name === target.name && (h.status === "BOOKING" || h.status === "AKTIF"))
-    );
+    // 2. Tandai History sebagai DIBATALKAN (prioritaskan kecocokan trxId)
+    let histIdx = target.trxId ? history.findIndex(h => h.trxId === target.trxId) : -1;
+    if (histIdx === -1 && isBookingTarget && target.id) {
+      histIdx = history.findIndex(h => h.bookingId === target.id);
+    }
+    if (histIdx === -1) {
+      histIdx = history.findIndex(h =>
+        String(h.roomNumber).trim() === roomNum && h.name === target.name &&
+        (isBookingTarget ? h.status === "BOOKING" : (h.status === "AKTIF" || h.status === "BOOKING"))
+      );
+    }
     const cancelNote = `${isBookingTarget ? 'Booking' : 'Sewa'} Dibatalkan (${reason || 'Tanpa keterangan'}) • DP Kembali: Rp ${dpRefund.toLocaleString('id-ID')}, Hangus: Rp ${dpForfeited.toLocaleString('id-ID')}${depHeld > 0 ? `, Deposit Kembali: Rp ${depHeld.toLocaleString('id-ID')}` : ''}`;
     if (histIdx !== -1) {
       history[histIdx].status = "DIBATALKAN";
@@ -1093,56 +1137,88 @@ async function handleCancelBookingSubmit(e) {
       safeSet("comfyzone_master_history", history);
     }
 
-    // 3. Tandai payment DP/Sewa/Deposit awal sebagai canceled agar tidak menggantung atau double-count
-    payments.forEach(p => {
+    // 3. Tandai payment DP/Sewa/Deposit terkait sebagai canceled (ketat berdasarkan trxId bila tersedia)
+    let existingForfeitIdx = -1;
+    let existingRefundIdx = -1;
+    let existingDepRefundIdx = -1;
+    payments.forEach((p, idx) => {
       const cat = String(p.category || "").toLowerCase();
-      if (cat === "forfeited_dp" || cat === "dp_refund" || cat === "deposit_refund") return;
       const sameTrx = (target.trxId && p.trxId === target.trxId) || (isBookingTarget && target.id && p.bookingId === target.id);
-      const sameGuest = String(p.roomNumber).trim() === roomNum && p.tenantName === target.name && !p.canceled && (p.checkedIn === false || !isBookingTarget);
-      if (sameTrx || sameGuest) {
+      const sameGuestDate = String(p.roomNumber).trim() === roomNum && p.tenantName === target.name && (p.effectiveDate || p.date) === todayStr;
+
+      if (cat === "forfeited_dp") {
+        if (sameTrx || (sameGuestDate && Number(p.amount || 0) === dpForfeited)) existingForfeitIdx = idx;
+        return;
+      }
+      if (cat === "dp_refund") {
+        if (sameTrx || (sameGuestDate && Number(p.amount || 0) === dpRefund)) existingRefundIdx = idx;
+        return;
+      }
+      if (cat === "deposit_refund") {
+        if (sameTrx || (sameGuestDate && Number(p.amount || 0) === depHeld)) existingDepRefundIdx = idx;
+        return;
+      }
+
+      const shouldCancel = target.trxId
+        ? sameTrx
+        : (String(p.roomNumber).trim() === roomNum && p.tenantName === target.name && !p.canceled && (p.checkedIn === false || !isBookingTarget));
+      if (shouldCancel) {
         p.canceled = true;
         p.checkedIn = false;
       }
     });
 
     if (dpForfeited > 0) {
-      payments.unshift({
-        id: "PAY-FRF-" + Date.now(),
-        trxId: target.trxId || "",
-        bookingId: isBookingTarget ? target.id : "",
-        date: todayStr,
-        effectiveDate: todayStr,
-        roomNumber: roomNum,
-        tenantName: target.name,
-        amount: dpForfeited,
-        type: "DP Hangus (Batal Booking)",
-        category: "forfeited_dp",
-        checkedIn: true,
-        isBooking: false,
-        method: "Transfer / Tunai",
-        notes: cancelNote,
-        recordedBy: currentUser ? currentUser.name : "Admin"
-      });
+      if (existingForfeitIdx !== -1) {
+        payments[existingForfeitIdx].amount = dpForfeited;
+        payments[existingForfeitIdx].notes = cancelNote;
+        payments[existingForfeitIdx].canceled = false;
+      } else {
+        payments.unshift({
+          id: "PAY-FRF-" + Date.now(),
+          trxId: target.trxId || "",
+          bookingId: isBookingTarget ? target.id : "",
+          date: todayStr,
+          effectiveDate: todayStr,
+          roomNumber: roomNum,
+          tenantName: target.name,
+          amount: dpForfeited,
+          type: "DP Hangus (Batal Booking)",
+          category: "forfeited_dp",
+          checkedIn: true,
+          isBooking: false,
+          method: "Transfer / Tunai",
+          notes: cancelNote,
+          recordedBy: currentUser ? currentUser.name : "Admin"
+        });
+      }
+    } else if (existingForfeitIdx !== -1) {
+      payments.splice(existingForfeitIdx, 1);
     }
+
     if (dpRefund > 0) {
-      payments.unshift({
-        id: "PAY-RFD-" + (Date.now() + 1),
-        trxId: target.trxId || "",
-        bookingId: isBookingTarget ? target.id : "",
-        date: todayStr,
-        effectiveDate: todayStr,
-        roomNumber: roomNum,
-        tenantName: target.name,
-        amount: dpRefund,
-        type: "Pengembalian DP",
-        category: "dp_refund",
-        checkedIn: false,
-        method: "Transfer / Tunai",
-        notes: `Refund DP pembatalan Kamar ${roomNum}`,
-        recordedBy: currentUser ? currentUser.name : "Admin"
-      });
+      if (existingRefundIdx !== -1) {
+        payments[existingRefundIdx].amount = dpRefund;
+      } else {
+        payments.unshift({
+          id: "PAY-RFD-" + (Date.now() + 1),
+          trxId: target.trxId || "",
+          bookingId: isBookingTarget ? target.id : "",
+          date: todayStr,
+          effectiveDate: todayStr,
+          roomNumber: roomNum,
+          tenantName: target.name,
+          amount: dpRefund,
+          type: "Pengembalian DP",
+          category: "dp_refund",
+          checkedIn: false,
+          method: "Transfer / Tunai",
+          notes: `Refund DP pembatalan Kamar ${roomNum}`,
+          recordedBy: currentUser ? currentUser.name : "Admin"
+        });
+      }
     }
-    if (depHeld > 0) {
+    if (depHeld > 0 && existingDepRefundIdx === -1) {
       payments.unshift({
         id: "PAY-DRF-" + (Date.now() + 2),
         trxId: target.trxId || "",
@@ -1187,6 +1263,12 @@ async function handleCancelBookingSubmit(e) {
     );
   } catch (err) {
     alert("Error: " + err.message);
+  } finally {
+    isCancelingBooking = false;
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.classList.remove("opacity-60", "pointer-events-none");
+    }
   }
 }
 
@@ -2379,36 +2461,50 @@ function renderHistoryTable() {
   const tbody = document.getElementById("history-table-body");
   if (!tbody) return;
   const search = (document.getElementById("history-search-input")?.value || "").toLowerCase();
+  const canEdit = !isReadOnlyUser();
 
-  const filtered = history.filter(item => 
-    (item.roomNumber || "").toLowerCase().includes(search) || 
+  const indexed = history.map((item, idx) => ({ item, idx }));
+  const filtered = indexed.filter(({ item }) =>
+    (item.roomNumber || "").toLowerCase().includes(search) ||
     (item.name || "").toLowerCase().includes(search) ||
-    (item.phone || "").toLowerCase().includes(search)
+    (item.phone || "").toLowerCase().includes(search) ||
+    (item.trxId || "").toLowerCase().includes(search)
   );
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="9" class="text-center py-8 text-slate-400">${currentLang === 'id' ? 'Belum ada data riwayat.' : 'No history records found.'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${canEdit ? 10 : 9}" class="text-center py-8 text-slate-400">${currentLang === 'id' ? 'Belum ada data riwayat.' : 'No history records found.'}</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = filtered.map(item => {
+  tbody.innerHTML = filtered.map(({ item, idx }) => {
     const st = String(item.status || "AKTIF").toUpperCase();
     const statusBadge = st === 'AKTIF'
       ? 'bg-emerald-100 text-emerald-800'
       : (st === 'BOOKING' ? 'bg-sky-100 text-sky-800' : (st === 'DIBATALKAN' ? 'bg-rose-100 text-rose-800' : 'bg-slate-200 text-slate-700'));
     const shownAmount = Number(item.paidAmount !== undefined ? item.paidAmount : (item.totalPayment || 0));
     const depAmount = Number(item.depositAmount || 0);
+    const isErrPhone = String(item.phone || "").trim() === "#ERROR!";
+    const phoneHtml = isErrPhone
+      ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold" title="Format nomor +62 terbaca rumus oleh Sheets — klik Edit untuk memperbaiki">#ERROR! (Edit)</span>`
+      : (item.phone || '-');
+    const dpForf = Number(item.dpForfeited || 0);
+    const dpRef = Number(item.dpRefunded || 0);
+
     return `
       <tr class="hover:bg-slate-50 border-b">
         <td class="p-2.5 font-bold text-slate-800">${currentLang === 'id' ? 'Kamar' : 'Room'} ${item.roomNumber}</td>
-        <td class="p-2.5"><strong class="text-slate-800">${item.name}</strong></td>
-        <td class="p-2.5 font-mono">${item.phone || '-'}</td>
+        <td class="p-2.5">
+          <strong class="text-slate-800">${item.name}</strong>
+          ${item.notes ? `<div class="text-[10px] text-slate-400 truncate max-w-[200px]" title="${String(item.notes).replace(/"/g, '&quot;')}">${item.notes}</div>` : ''}
+        </td>
+        <td class="p-2.5 font-mono">${phoneHtml}</td>
         <td class="p-2.5 font-mono text-slate-600">${item.startDate}</td>
         <td class="p-2.5 font-mono font-bold text-teal-900">${item.endDate}</td>
         <td class="p-2.5 text-center">${item.durationMonths} ${currentLang === 'id' ? 'Bulan' : 'Mo'}</td>
         <td class="p-2.5 text-right font-bold text-emerald-700 font-mono">
           Rp ${shownAmount.toLocaleString('id-ID')}
           ${depAmount > 0 ? `<div class="text-[10px] text-sky-700 font-normal">+Dep Rp ${depAmount.toLocaleString('id-ID')}</div>` : ''}
+          ${st === 'DIBATALKAN' && (dpForf > 0 || dpRef > 0) ? `<div class="text-[10px] text-slate-500 font-normal">Hangus: ${dpForf.toLocaleString('id-ID')} • Kembali: ${dpRef.toLocaleString('id-ID')}</div>` : ''}
         </td>
         <td class="p-2.5 text-center">
           <span class="px-2 py-0.5 rounded text-[10px] font-bold ${statusBadge}">
@@ -2416,6 +2512,16 @@ function renderHistoryTable() {
           </span>
         </td>
         <td class="p-2.5 font-mono text-slate-500">${item.checkoutDate || '-'}</td>
+        ${canEdit ? `
+          <td class="p-2.5 text-center whitespace-nowrap">
+            <button type="button" onclick="openEditHistoryModal(${idx})" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded text-[10px] font-bold mr-1" title="Edit Riwayat">
+              <i class="fa-solid fa-pen"></i> Edit
+            </button>
+            <button type="button" onclick="deleteHistoryRecord(${idx})" class="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded text-[10px] font-bold" title="Hapus Riwayat">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          </td>
+        ` : ''}
       </tr>
     `;
   }).join("");
@@ -2674,3 +2780,440 @@ function switchTab(tabName) {
     if (typeof renderMaintenanceTab === 'function') renderMaintenanceTab();
   }
 }
+
+// ================= ADMIN: EDIT / HAPUS RIWAYAT & PEMBAYARAN =================
+function refreshActiveDrilldownIfOpen() {
+  const drillModal = document.getElementById("financial-drilldown-modal");
+  const isOpen = drillModal && (drillModal.style.display === "flex" || (!drillModal.classList.contains("hidden") && drillModal.style.display !== "none"));
+  if (isOpen && typeof openFinancialDrilldown === "function") {
+    const cat = (typeof activeDrilldownCategory !== "undefined" && activeDrilldownCategory) ? activeDrilldownCategory : "revenue";
+    openFinancialDrilldown(cat);
+  }
+}
+
+function jumpToEditHistory(trxId, roomNumber, name) {
+  if (isReadOnlyUser()) {
+    alert(currentLang === 'id' ? "Mode Hanya Lihat tidak dapat mengedit data!" : "Read-only mode cannot edit records!");
+    return;
+  }
+  if (typeof closeFinancialDrilldownModal === "function") {
+    closeFinancialDrilldownModal();
+  }
+  switchTab("history");
+
+  const tId = String(trxId || "").trim();
+  const rNum = String(roomNumber || "").trim();
+  const tName = String(name || "").trim().toLowerCase();
+
+  let foundIdx = -1;
+  if (tId) {
+    foundIdx = history.findIndex(h => String(h.trxId || "").trim() === tId);
+  }
+  if (foundIdx === -1 && rNum) {
+    foundIdx = history.findIndex(h =>
+      String(h.roomNumber || "").trim() === rNum &&
+      (!tName || String(h.name || "").trim().toLowerCase() === tName)
+    );
+  }
+
+  const searchInput = document.getElementById("history-search-input");
+  if (searchInput && (rNum || name)) {
+    searchInput.value = rNum || name;
+    renderHistoryTable();
+  }
+
+  if (foundIdx !== -1) {
+    openEditHistoryModal(foundIdx);
+  } else {
+    alert(currentLang === 'id'
+      ? `Data riwayat untuk Kamar ${rNum || '-'} (${name || '-'}) tidak ditemukan. Silakan periksa tabel Riwayat.`
+      : `History record for Room ${rNum || '-'} (${name || '-'}) was not found. Please check the History table.`);
+  }
+}
+
+function openEditHistoryModal(idx) {
+  if (isReadOnlyUser()) {
+    alert(currentLang === 'id' ? "Mode Hanya Lihat tidak dapat mengedit riwayat!" : "Read-only mode cannot edit history!");
+    return;
+  }
+  const item = history[idx];
+  if (!item) return;
+
+  const modal = document.getElementById("edit-history-modal");
+  if (!modal) return;
+
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.value = (val === undefined || val === null) ? "" : val;
+  };
+
+  const rawPhone = String(item.phone || "").trim();
+  const cleanPhone = rawPhone === "#ERROR!" ? "" : rawPhone;
+
+  setVal("eh-index", idx);
+  setVal("eh-orig-trx", item.trxId || "");
+  setVal("eh-orig-room", item.roomNumber || "");
+  setVal("eh-orig-name", item.name || "");
+  setVal("eh-orig-start", item.startDate || "");
+  setVal("eh-room", item.roomNumber || "");
+  setVal("eh-name", item.name || "");
+  setVal("eh-phone", cleanPhone);
+  setVal("eh-email", item.email || "");
+  setVal("eh-nik", item.nik || "");
+  setVal("eh-start", item.startDate || "");
+  setVal("eh-end", item.endDate || "");
+  setVal("eh-duration", Number(item.durationMonths) || 1);
+  setVal("eh-rate", Number(item.pricePerMonth) || 0);
+  setVal("eh-total", Number(item.totalPayment) || 0);
+  setVal("eh-paid", Number(item.paidAmount !== undefined ? item.paidAmount : (item.totalPayment || 0)));
+  setVal("eh-balance", Number(item.balance) || 0);
+  setVal("eh-status", String(item.status || "AKTIF").toUpperCase());
+  setVal("eh-checkout", item.checkoutDate || "");
+  setVal("eh-dp-forfeit", Number(item.dpForfeited) || 0);
+  setVal("eh-dp-refund", Number(item.dpRefunded) || 0);
+  setVal("eh-deposit", Number(item.depositAmount) || 0);
+  setVal("eh-notes", item.notes || "");
+
+  const trxLabel = document.getElementById("eh-trx-label");
+  if (trxLabel) {
+    trxLabel.innerText = item.trxId ? `ID Trx: ${item.trxId}` : `Kamar ${item.roomNumber || '-'} • ${item.name || '-'}`;
+  }
+
+  modal.classList.remove("hidden");
+  modal.style.display = "flex";
+}
+
+function closeEditHistoryModal() {
+  const modal = document.getElementById("edit-history-modal");
+  if (modal) {
+    modal.classList.add("hidden");
+    modal.style.display = "none";
+  }
+}
+
+async function handleEditHistorySubmit(e) {
+  e.preventDefault();
+  if (isReadOnlyUser()) {
+    alert(currentLang === 'id' ? "Mode Hanya Lihat tidak dapat menyimpan perubahan!" : "Read-only mode cannot save changes!");
+    return;
+  }
+
+  const idx = parseInt(document.getElementById("eh-index")?.value, 10);
+  if (isNaN(idx) || !history[idx]) {
+    alert(currentLang === 'id' ? "Baris riwayat tidak ditemukan." : "History row not found.");
+    return;
+  }
+
+  const origTrxId = String(document.getElementById("eh-orig-trx")?.value || "").trim();
+  const origRoom = String(document.getElementById("eh-orig-room")?.value || "").trim();
+  const origName = String(document.getElementById("eh-orig-name")?.value || "").trim();
+  const origStart = String(document.getElementById("eh-orig-start")?.value || "").trim();
+
+  const roomNumber = String(document.getElementById("eh-room")?.value || "").trim();
+  const name = String(document.getElementById("eh-name")?.value || "").trim();
+  const rawPhone = String(document.getElementById("eh-phone")?.value || "").trim();
+  const phone = rawPhone === "#ERROR!" ? "" : rawPhone;
+  const email = String(document.getElementById("eh-email")?.value || "").trim();
+  const nik = String(document.getElementById("eh-nik")?.value || "").trim();
+  const startDate = String(document.getElementById("eh-start")?.value || "").trim();
+  const endDate = String(document.getElementById("eh-end")?.value || "").trim();
+  const durationMonths = Math.max(1, Number(document.getElementById("eh-duration")?.value) || 1);
+  const pricePerMonth = Math.max(0, Number(document.getElementById("eh-rate")?.value) || 0);
+  const totalPayment = Math.max(0, Number(document.getElementById("eh-total")?.value) || 0);
+  const paidAmount = Math.max(0, Number(document.getElementById("eh-paid")?.value) || 0);
+  const balance = Math.max(0, Number(document.getElementById("eh-balance")?.value) || 0);
+  const status = String(document.getElementById("eh-status")?.value || "AKTIF").toUpperCase();
+  const checkoutDate = String(document.getElementById("eh-checkout")?.value || "").trim();
+  const dpForfeited = Math.max(0, Number(document.getElementById("eh-dp-forfeit")?.value) || 0);
+  const dpRefunded = Math.max(0, Number(document.getElementById("eh-dp-refund")?.value) || 0);
+  const depositAmount = Math.max(0, Number(document.getElementById("eh-deposit")?.value) || 0);
+  const notes = String(document.getElementById("eh-notes")?.value || "").trim();
+  const paymentStatus = balance > 0 ? "BELUM LUNAS" : "LUNAS";
+
+  const prev = history[idx];
+  const updated = {
+    ...prev,
+    trxId: prev.trxId || origTrxId,
+    roomNumber,
+    name,
+    phone,
+    email,
+    nik,
+    startDate,
+    endDate,
+    durationMonths,
+    pricePerMonth,
+    totalPayment,
+    paidAmount,
+    balance,
+    paymentStatus,
+    status,
+    checkoutDate,
+    dpForfeited,
+    dpRefunded,
+    depositAmount,
+    notes
+  };
+  history[idx] = updated;
+  safeSet("comfyzone_master_history", history);
+
+  // Sinkronkan entri DP Hangus di payments jika status / nilai dpForfeited berubah
+  const syncForfeitedPayment = Boolean(
+    status === "DIBATALKAN" ||
+    String(prev.status || "").toUpperCase() === "DIBATALKAN" ||
+    Number(prev.dpForfeited || 0) !== dpForfeited
+  );
+  if (syncForfeitedPayment && Array.isArray(payments)) {
+    const targetTrx = String(updated.trxId || origTrxId).trim();
+    let payChanged = false;
+    const nextPayments = [];
+    for (let i = 0; i < payments.length; i++) {
+      const p = payments[i];
+      const pCat = String(p?.category || "").toLowerCase();
+      const isForfeit = pCat === "forfeited_dp" || /dp hangus/i.test(String(p?.type || ""));
+      const matchTrx = targetTrx && String(p?.trxId || "").trim() === targetTrx;
+      if (isForfeit && matchTrx) {
+        payChanged = true;
+        if (dpForfeited <= 0 || status !== "DIBATALKAN") {
+          continue; // Hapus DP Hangus lokal karena sudah dikembalikan / bukan dibatalkan
+        }
+        nextPayments.push({ ...p, amount: dpForfeited, notes });
+      } else {
+        nextPayments.push(p);
+      }
+    }
+    if (payChanged) {
+      payments = nextPayments;
+      safeSet("comfyzone_master_payments", payments);
+    }
+  }
+
+  closeEditHistoryModal();
+  renderAll();
+  refreshActiveDrilldownIfOpen();
+
+  sendToCloud({
+    action: "update_history",
+    originalTrxId: origTrxId,
+    originalRoomNumber: origRoom,
+    originalName: origName,
+    originalStartDate: origStart,
+    history: updated,
+    syncForfeitedPayment,
+    dpForfeited
+  });
+
+  alert(currentLang === 'id'
+    ? `Koreksi riwayat Kamar ${roomNumber} (${name}) berhasil disimpan!`
+    : `History correction for Room ${roomNumber} (${name}) saved!`);
+}
+
+async function deleteHistoryRecord(idx) {
+  if (isReadOnlyUser()) {
+    alert(currentLang === 'id' ? "Mode Hanya Lihat tidak dapat menghapus riwayat!" : "Read-only mode cannot delete history!");
+    return;
+  }
+  const item = history[idx];
+  if (!item) return;
+
+  const label = `Kamar ${item.roomNumber || '-'} - ${item.name || '-'} (${item.status || '-'}, Rp ${Number(item.paidAmount || 0).toLocaleString('id-ID')})`;
+  const ok = confirm(currentLang === 'id'
+    ? `Hapus permanen baris riwayat ini?\n\n${label}\n\nCatatan: Pastikan Anda juga menghapus transaksi DP Hangus di Rincian Revenue jika ada.`
+    : `Permanently delete this history row?\n\n${label}`);
+  if (!ok) return;
+
+  history.splice(idx, 1);
+  safeSet("comfyzone_master_history", history);
+  renderAll();
+  refreshActiveDrilldownIfOpen();
+
+  sendToCloud({
+    action: "delete_history",
+    trxId: item.trxId || "",
+    roomNumber: item.roomNumber || "",
+    name: item.name || "",
+    startDate: item.startDate || "",
+    status: item.status || ""
+  });
+}
+
+function openEditPaymentModal(paymentId) {
+  if (isReadOnlyUser()) {
+    alert(currentLang === 'id' ? "Mode Hanya Lihat tidak dapat mengedit transaksi!" : "Read-only mode cannot edit transactions!");
+    return;
+  }
+  const pid = String(paymentId || "").trim();
+  const p = Array.isArray(payments) ? payments.find(item => String(item?.id || "").trim() === pid) : null;
+  if (!p) {
+    alert(currentLang === 'id' ? "Data transaksi pembayaran tidak ditemukan." : "Payment transaction not found.");
+    return;
+  }
+
+  const modal = document.getElementById("edit-payment-modal");
+  if (!modal) return;
+
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.value = (val === undefined || val === null) ? "" : val;
+  };
+
+  setVal("ep-id", pid);
+  setVal("ep-room", p.roomNumber || "");
+  setVal("ep-name", p.tenantName || "");
+  setVal("ep-type", p.type || "");
+  setVal("ep-amount", Number(p.amount) || 0);
+  setVal("ep-date", p.effectiveDate || p.date || "");
+  setVal("ep-method", p.method || "Transfer / Tunai");
+  setVal("ep-notes", p.notes || "");
+
+  modal.classList.remove("hidden");
+  modal.style.display = "flex";
+}
+
+function closeEditPaymentModal() {
+  const modal = document.getElementById("edit-payment-modal");
+  if (modal) {
+    modal.classList.add("hidden");
+    modal.style.display = "none";
+  }
+}
+
+async function handleEditPaymentSubmit(e) {
+  e.preventDefault();
+  if (isReadOnlyUser()) {
+    alert(currentLang === 'id' ? "Mode Hanya Lihat tidak dapat mengubah transaksi!" : "Read-only mode cannot modify transactions!");
+    return;
+  }
+
+  const pid = String(document.getElementById("ep-id")?.value || "").trim();
+  const roomNumber = String(document.getElementById("ep-room")?.value || "").trim();
+  const tenantName = String(document.getElementById("ep-name")?.value || "").trim();
+  const type = String(document.getElementById("ep-type")?.value || "").trim();
+  const amount = Math.max(0, Number(document.getElementById("ep-amount")?.value) || 0);
+  const effDate = String(document.getElementById("ep-date")?.value || "").trim();
+  const method = String(document.getElementById("ep-method")?.value || "").trim();
+  const notes = String(document.getElementById("ep-notes")?.value || "").trim();
+
+  if (amount <= 0) {
+    closeEditPaymentModal();
+    await deletePaymentRecord(pid);
+    return;
+  }
+
+  const idx = Array.isArray(payments) ? payments.findIndex(item => String(item?.id || "").trim() === pid) : -1;
+  if (idx === -1) {
+    alert(currentLang === 'id' ? "Transaksi tidak ditemukan." : "Transaction not found.");
+    return;
+  }
+
+  const updated = {
+    ...payments[idx],
+    roomNumber,
+    tenantName,
+    type,
+    amount,
+    date: effDate || payments[idx].date,
+    effectiveDate: effDate || payments[idx].effectiveDate || payments[idx].date,
+    method,
+    notes
+  };
+  payments[idx] = updated;
+  safeSet("comfyzone_master_payments", payments);
+
+  closeEditPaymentModal();
+  renderAll();
+  refreshActiveDrilldownIfOpen();
+
+  sendToCloud({
+    action: "update_payment",
+    paymentId: pid,
+    payment: updated
+  });
+
+  alert(currentLang === 'id'
+    ? `Transaksi Kamar ${roomNumber} (${tenantName}) berhasil diperbarui!`
+    : `Transaction for Room ${roomNumber} (${tenantName}) updated!`);
+}
+
+async function deletePaymentRecord(paymentId) {
+  if (isReadOnlyUser()) {
+    alert(currentLang === 'id' ? "Mode Hanya Lihat tidak dapat menghapus transaksi!" : "Read-only mode cannot delete transactions!");
+    return;
+  }
+  const pid = String(paymentId || "").trim();
+  if (!pid || !Array.isArray(payments)) return;
+
+  const target = payments.find(item => String(item?.id || "").trim() === pid);
+  if (!target) return;
+
+  // Kumpulkan juga ID duplikat identik agar penghapusan 1x membersihkan salinan kembarnya
+  const idsToDelete = new Set([pid]);
+  if (typeof getFilteredFinancialData === "function") {
+    const fin = getFilteredFinancialData();
+    const matchedRev = (fin.revenueItems || []).find(item => String(item.paymentId || "") === pid);
+    if (matchedRev && Array.isArray(matchedRev.duplicateIds)) {
+      matchedRev.duplicateIds.forEach(dupId => {
+        if (dupId) idsToDelete.add(String(dupId).trim());
+      });
+    }
+  }
+  const idList = Array.from(idsToDelete);
+  const extraText = idList.length > 1
+    ? `\n\n(${idList.length} baris duplikat identik akan ikut dihapus sekaligus.)`
+    : "";
+
+  const ok = confirm(currentLang === 'id'
+    ? `Hapus permanen transaksi pemasukan ini?\n\nKamar ${target.roomNumber || '-'} • ${target.tenantName || '-'}\n${target.type || '-'} • Rp ${Number(target.amount || 0).toLocaleString('id-ID')}${extraText}`
+    : `Permanently delete this revenue transaction?\n\nRoom ${target.roomNumber || '-'} • ${target.tenantName || '-'}\n${target.type || '-'} • Rp ${Number(target.amount || 0).toLocaleString('id-ID')}`);
+  if (!ok) return;
+
+  payments = payments.filter(item => !idsToDelete.has(String(item?.id || "").trim()));
+  safeSet("comfyzone_master_payments", payments);
+
+  renderAll();
+  refreshActiveDrilldownIfOpen();
+
+  sendToCloud({
+    action: "delete_payment",
+    paymentIds: idList
+  });
+}
+
+async function cleanDuplicatePayments() {
+  if (isReadOnlyUser()) {
+    alert(currentLang === 'id' ? "Mode Hanya Lihat tidak dapat membersihkan duplikat!" : "Read-only mode cannot clean duplicates!");
+    return;
+  }
+  if (typeof getFilteredFinancialData !== "function") return;
+  const fin = getFilteredFinancialData();
+  const dupIds = Array.isArray(fin.duplicatePaymentIds)
+    ? fin.duplicatePaymentIds.map(id => String(id || "").trim()).filter(Boolean)
+    : [];
+
+  if (dupIds.length === 0) {
+    alert(currentLang === 'id' ? "Tidak ada data duplikat DP Hangus/Klaim Deposit yang ditemukan pada periode ini." : "No duplicate forfeited DP/deposit claim rows found for this period.");
+    return;
+  }
+
+  const ok = confirm(currentLang === 'id'
+    ? `Hapus ${dupIds.length} baris duplikat DP Hangus / Klaim Deposit dari aplikasi & Google Sheets?\n\n(1 baris asli akan tetap dipertahankan; jika DP seharusnya dikembalikan penuh, klik tombol Hapus/Edit setelahnya.)`
+    : `Remove ${dupIds.length} duplicate forfeited DP / deposit claim rows from app & Google Sheets?`);
+  if (!ok) return;
+
+  const dupSet = new Set(dupIds);
+  payments = (Array.isArray(payments) ? payments : []).filter(p => !dupSet.has(String(p?.id || "").trim()));
+  safeSet("comfyzone_master_payments", payments);
+
+  renderAll();
+  refreshActiveDrilldownIfOpen();
+
+  sendToCloud({
+    action: "delete_payment",
+    paymentIds: dupIds
+  });
+
+  alert(currentLang === 'id'
+    ? `${dupIds.length} baris duplikat berhasil dibersihkan!`
+    : `${dupIds.length} duplicate rows cleaned!`);
+}
+

@@ -812,6 +812,7 @@ function getFilteredFinancialData() {
           date: mDateStr,
           monthIndex: i + 1,
           totalDuration: dur,
+          trxId: lease.trxId || "",
           room: lease.roomNumber,
           name: lease.name,
           phone: lease.phone,
@@ -830,8 +831,11 @@ function getFilteredFinancialData() {
   });
 
   // 2. TAMBAHAN REVENUE NON-SEWA: DP Hangus (Batal Booking) & Klaim/Potongan Deposit (Check-Out)
+  // Dilengkapi deduplikasi agar klik ganda tidak menggandakan nilai Revenue
   const coveredForfeitTrx = new Set();
   const coveredForfeitKeys = new Set();
+  const seenSpecialPayMap = new Map();
+  const duplicatePaymentIds = [];
   const payList = Array.isArray(payments) ? payments : [];
   payList.forEach(p => {
     if (!p || p.canceled === true) return;
@@ -862,11 +866,25 @@ function getFilteredFinancialData() {
     }
     if (!matches) return;
 
+    // Kunci deduplikasi untuk DP Hangus / Klaim Deposit identik di tanggal & nominal yang sama
+    const dedupKey = `${pClass}::${rNum}::${tName.toLowerCase()}::${effDate}::${amt}`;
+    if (seenSpecialPayMap.has(dedupKey)) {
+      const existingItem = seenSpecialPayMap.get(dedupKey);
+      existingItem.duplicateCount = (existingItem.duplicateCount || 1) + 1;
+      if (p.id) {
+        existingItem.duplicateIds.push(String(p.id));
+        duplicatePaymentIds.push(String(p.id));
+      }
+      return;
+    }
+
     const activeT = tenantInfoByRoom.get(rNum);
     const matchedHist = history.find(h => (p.trxId && h.trxId === p.trxId) || (String(h.roomNumber).trim() === rNum && h.name === tName));
     const phone = (activeT && activeT.name === tName ? activeT.phone : "") || (matchedHist ? matchedHist.phone : "");
 
-    revenueItems.push({
+    const revEntry = {
+      paymentId: p.id ? String(p.id) : "",
+      trxId: p.trxId ? String(p.trxId) : "",
       date: effDate,
       room: rNum,
       name: tName || "Penghuni",
@@ -877,8 +895,12 @@ function getFilteredFinancialData() {
       amount: amt,
       paidAmount: amt,
       status: pClass === "forfeited_dp" ? "DP HANGUS" : "KLAIM DEPOSIT",
-      notes: p.notes || ""
-    });
+      notes: p.notes || "",
+      duplicateCount: 1,
+      duplicateIds: []
+    };
+    seenSpecialPayMap.set(dedupKey, revEntry);
+    revenueItems.push(revEntry);
   });
 
   // Fallback jika ada history DIBATALKAN yang memiliki dpForfeited tetapi belum ada entri di payments
@@ -1001,7 +1023,8 @@ function getFilteredFinancialData() {
     netProfit,
     totalHeldBookingDP,
     totalHeldDeposits,
-    totalHeldFunds
+    totalHeldFunds,
+    duplicatePaymentIds
   };
 }
 
@@ -1052,6 +1075,16 @@ function openFinancialDrilldown(category = "revenue") {
                 <i class="fa-solid fa-vault mr-1"></i> Catatan: Titipan DP Booking & Deposit <strong>Rp ${data.totalHeldFunds.toLocaleString('id-ID')}</strong> belum/tidak dihitung sebagai Revenue.
               </div>
             ` : ''}
+            ${data.duplicatePaymentIds && data.duplicatePaymentIds.length > 0 ? `
+              <div class="text-[11px] text-amber-900 bg-amber-100 border border-amber-300 rounded-lg px-2 py-1 mt-1.5 flex flex-wrap items-center gap-2">
+                <span><i class="fa-solid fa-triangle-exclamation text-amber-700 mr-1"></i> Ditemukan <strong>${data.duplicatePaymentIds.length}</strong> data duplikat DP Hangus/Klaim Deposit (otomatis tidak dihitung ganda).</span>
+                ${!(typeof isReadOnlyUser === 'function' && isReadOnlyUser()) ? `
+                  <button type="button" onclick="cleanDuplicatePayments()" class="px-2 py-0.5 bg-amber-700 hover:bg-amber-800 text-white rounded font-bold text-[10px] transition">
+                    <i class="fa-solid fa-broom mr-1"></i>Bersihkan Duplikat
+                  </button>
+                ` : ''}
+              </div>
+            ` : ''}
           </div>
           <div class="text-right self-end sm:self-auto">
             <span class="text-xl font-black text-emerald-700 font-mono">Rp ${data.totalRev.toLocaleString('id-ID')}</span>
@@ -1060,6 +1093,7 @@ function openFinancialDrilldown(category = "revenue") {
       `;
     }
 
+    const canEditRev = !(typeof isReadOnlyUser === 'function' && isReadOnlyUser());
     if (data.revenueItems.length === 0) {
       tableContainer.innerHTML = `<div class="p-8 text-center text-slate-400 text-xs">${currentLang === 'id' ? 'Tidak ada transaksi pemasukan pada periode ini.' : 'No revenue records in this period.'}</div>`;
     } else {
@@ -1073,28 +1107,56 @@ function openFinancialDrilldown(category = "revenue") {
               <th class="p-2.5">Jenis Pembayaran</th>
               <th class="p-2.5 text-center">Status</th>
               <th class="p-2.5 text-right">Nominal</th>
+              ${canEditRev ? '<th class="p-2.5 text-center">Aksi</th>' : ''}
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
-            ${data.revenueItems.map(item => `
-              <tr class="hover:bg-slate-50">
-                <td class="p-2.5 font-mono text-slate-500">${item.date}</td>
-                <td class="p-2.5 font-bold text-slate-800">Kamar ${item.room}</td>
-                <td class="p-2.5 font-semibold text-slate-800">${item.name}</td>
-                <td class="p-2.5 text-slate-600">${item.type}</td>
-                <td class="p-2.5 text-center">
-                  <span class="px-2 py-0.5 rounded text-[10px] font-bold ${item.status === 'LUNAS' ? 'bg-emerald-100 text-emerald-800' : (item.status === 'DP HANGUS' || item.status === 'KLAIM DEPOSIT' ? 'bg-purple-100 text-purple-800' : 'bg-amber-100 text-amber-800')}">
-                    ${item.status}
-                  </span>
-                </td>
-                <td class="p-2.5 text-right font-mono font-bold text-emerald-600">Rp ${(item.paidAmount || item.amount).toLocaleString('id-ID')}</td>
-              </tr>
-            `).join('')}
+            ${data.revenueItems.map(item => {
+              const safeRoom = String(item.room || '').replace(/'/g, "\\'");
+              const safeName = String(item.name || '').replace(/'/g, "\\'");
+              const safeTrx = String(item.trxId || '').replace(/'/g, "\\'");
+              const safePayId = String(item.paymentId || '').replace(/'/g, "\\'");
+              const isEditablePayment = Boolean(item.paymentId && (item.category === 'forfeited_dp' || item.category === 'deposit_claim'));
+              return `
+                <tr class="hover:bg-slate-50">
+                  <td class="p-2.5 font-mono text-slate-500">${item.date}</td>
+                  <td class="p-2.5 font-bold text-slate-800">Kamar ${item.room}</td>
+                  <td class="p-2.5 font-semibold text-slate-800">
+                    ${item.name}
+                    ${item.duplicateCount > 1 ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold" title="Ada baris duplikat di sheet Payments (${item.duplicateCount}x), hanya dihitung 1x">${item.duplicateCount}x duplikat</span>` : ''}
+                  </td>
+                  <td class="p-2.5 text-slate-600">${item.type}</td>
+                  <td class="p-2.5 text-center">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold ${item.status === 'LUNAS' ? 'bg-emerald-100 text-emerald-800' : (item.status === 'DP HANGUS' || item.status === 'KLAIM DEPOSIT' ? 'bg-purple-100 text-purple-800' : 'bg-amber-100 text-amber-800')}">
+                      ${item.status}
+                    </span>
+                  </td>
+                  <td class="p-2.5 text-right font-mono font-bold text-emerald-600">Rp ${(item.paidAmount || item.amount).toLocaleString('id-ID')}</td>
+                  ${canEditRev ? `
+                    <td class="p-2.5 text-center whitespace-nowrap">
+                      ${isEditablePayment ? `
+                        <button type="button" onclick="openEditPaymentModal('${safePayId}')" class="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded text-[10px] font-bold mr-1" title="Edit transaksi ini">
+                          <i class="fa-solid fa-pen"></i>
+                        </button>
+                        <button type="button" onclick="deletePaymentRecord('${safePayId}')" class="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded text-[10px] font-bold" title="Hapus transaksi ini">
+                          <i class="fa-solid fa-trash"></i>
+                        </button>
+                      ` : `
+                        <button type="button" onclick="jumpToEditHistory('${safeTrx}', '${safeRoom}', '${safeName}')" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded text-[10px] font-bold" title="Edit melalui tab Riwayat">
+                          <i class="fa-solid fa-clock-rotate-left mr-0.5"></i> Edit
+                        </button>
+                      `}
+                    </td>
+                  ` : ''}
+                </tr>
+              `;
+            }).join('')}
           </tbody>
           <tfoot>
             <tr class="bg-slate-50 font-black border-t-2">
               <td colspan="5" class="p-2.5 text-right">TOTAL:</td>
               <td class="p-2.5 text-right font-mono text-emerald-700 text-sm">Rp ${data.totalRev.toLocaleString('id-ID')}</td>
+              ${canEditRev ? '<td></td>' : ''}
             </tr>
           </tfoot>
         </table>
