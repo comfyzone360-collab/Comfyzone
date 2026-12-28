@@ -1053,9 +1053,9 @@ function openFinancialDrilldown(category = "revenue") {
     const tabBtn = document.getElementById(`drilldown-tab-${c}`);
     if (tabBtn) {
       if (c === category) {
-        tabBtn.className = "px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-800 text-white shadow-xs";
+        tabBtn.className = "shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-800 text-white shadow-xs";
       } else {
-        tabBtn.className = "px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200 transition";
+        tabBtn.className = "shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200 transition";
       }
     }
   });
@@ -1098,9 +1098,9 @@ function openFinancialDrilldown(category = "revenue") {
       tableContainer.innerHTML = `<div class="p-8 text-center text-slate-400 text-xs">${currentLang === 'id' ? 'Tidak ada transaksi pemasukan pada periode ini.' : 'No revenue records in this period.'}</div>`;
     } else {
       tableContainer.innerHTML = `
-        <table class="w-full text-left text-xs border-collapse">
+        <table class="w-full min-w-[680px] text-left text-xs border-collapse">
           <thead>
-            <tr class="bg-slate-100 text-slate-700 font-bold border-b">
+            <tr class="bg-slate-100 text-slate-700 font-bold border-b whitespace-nowrap">
               <th class="p-2.5">Tanggal</th>
               <th class="p-2.5">Kamar</th>
               <th class="p-2.5">Nama Penghuni</th>
@@ -1119,19 +1119,19 @@ function openFinancialDrilldown(category = "revenue") {
               const isEditablePayment = Boolean(item.paymentId && (item.category === 'forfeited_dp' || item.category === 'deposit_claim'));
               return `
                 <tr class="hover:bg-slate-50">
-                  <td class="p-2.5 font-mono text-slate-500">${item.date}</td>
-                  <td class="p-2.5 font-bold text-slate-800">Kamar ${item.room}</td>
-                  <td class="p-2.5 font-semibold text-slate-800">
+                  <td class="p-2.5 font-mono text-slate-500 whitespace-nowrap">${item.date}</td>
+                  <td class="p-2.5 font-bold text-slate-800 whitespace-nowrap">Kamar ${item.room}</td>
+                  <td class="p-2.5 font-semibold text-slate-800 whitespace-nowrap">
                     ${item.name}
                     ${item.duplicateCount > 1 ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold" title="Ada baris duplikat di sheet Payments (${item.duplicateCount}x), hanya dihitung 1x">${item.duplicateCount}x duplikat</span>` : ''}
                   </td>
                   <td class="p-2.5 text-slate-600">${item.type}</td>
-                  <td class="p-2.5 text-center">
+                  <td class="p-2.5 text-center whitespace-nowrap">
                     <span class="px-2 py-0.5 rounded text-[10px] font-bold ${item.status === 'LUNAS' ? 'bg-emerald-100 text-emerald-800' : (item.status === 'DP HANGUS' || item.status === 'KLAIM DEPOSIT' ? 'bg-purple-100 text-purple-800' : 'bg-amber-100 text-amber-800')}">
                       ${item.status}
                     </span>
                   </td>
-                  <td class="p-2.5 text-right font-mono font-bold text-emerald-600">Rp ${(item.paidAmount || item.amount).toLocaleString('id-ID')}</td>
+                  <td class="p-2.5 text-right font-mono font-bold text-emerald-600 whitespace-nowrap">Rp ${(item.paidAmount || item.amount).toLocaleString('id-ID')}</td>
                   ${canEditRev ? `
                     <td class="p-2.5 text-center whitespace-nowrap">
                       ${isEditablePayment ? `
@@ -1153,7 +1153,7 @@ function openFinancialDrilldown(category = "revenue") {
             }).join('')}
           </tbody>
           <tfoot>
-            <tr class="bg-slate-50 font-black border-t-2">
+            <tr class="bg-slate-50 font-black border-t-2 whitespace-nowrap">
               <td colspan="5" class="p-2.5 text-right">TOTAL:</td>
               <td class="p-2.5 text-right font-mono text-emerald-700 text-sm">Rp ${data.totalRev.toLocaleString('id-ID')}</td>
               ${canEditRev ? '<td></td>' : ''}
@@ -1183,9 +1183,9 @@ function openFinancialDrilldown(category = "revenue") {
       tableContainer.innerHTML = `<div class="p-8 text-center text-slate-400 text-xs">${currentLang === 'id' ? 'Tidak ada titipan DP Booking maupun Uang Deposit aktif saat ini.' : 'No held booking DP or deposits right now.'}</div>`;
     } else {
       tableContainer.innerHTML = `
-        <table class="w-full text-left text-xs border-collapse">
+        <table class="w-full min-w-[620px] text-left text-xs border-collapse">
           <thead>
-            <tr class="bg-slate-100 text-slate-700 font-bold border-b">
+            <tr class="bg-slate-100 text-slate-700 font-bold border-b whitespace-nowrap">
               <th class="p-2.5">Tanggal</th>
               <th class="p-2.5">Kamar</th>
               <th class="p-2.5">Nama</th>
@@ -1197,21 +1197,21 @@ function openFinancialDrilldown(category = "revenue") {
           <tbody class="divide-y divide-slate-100">
             ${data.heldDepositItems.map(item => `
               <tr class="hover:bg-slate-50">
-                <td class="p-2.5 font-mono text-slate-500">${item.date || '-'}</td>
-                <td class="p-2.5 font-bold text-slate-800">Kamar ${item.room}</td>
-                <td class="p-2.5 font-semibold text-slate-800">${item.name}</td>
-                <td class="p-2.5">
+                <td class="p-2.5 font-mono text-slate-500 whitespace-nowrap">${item.date || '-'}</td>
+                <td class="p-2.5 font-bold text-slate-800 whitespace-nowrap">Kamar ${item.room}</td>
+                <td class="p-2.5 font-semibold text-slate-800 whitespace-nowrap">${item.name}</td>
+                <td class="p-2.5 whitespace-nowrap">
                   <span class="px-2 py-0.5 rounded text-[10px] font-bold ${item.category.includes('Booking') ? 'bg-sky-100 text-sky-800' : 'bg-indigo-100 text-indigo-800'}">
                     ${item.category}
                   </span>
                 </td>
                 <td class="p-2.5 text-slate-600">${item.note || '-'}</td>
-                <td class="p-2.5 text-right font-mono font-bold text-sky-700">Rp ${item.amount.toLocaleString('id-ID')}</td>
+                <td class="p-2.5 text-right font-mono font-bold text-sky-700 whitespace-nowrap">Rp ${item.amount.toLocaleString('id-ID')}</td>
               </tr>
             `).join('')}
           </tbody>
           <tfoot>
-            <tr class="bg-slate-50 font-black border-t-2">
+            <tr class="bg-slate-50 font-black border-t-2 whitespace-nowrap">
               <td colspan="5" class="p-2.5 text-right">TOTAL DANA TITIPAN:</td>
               <td class="p-2.5 text-right font-mono text-sky-800 text-sm">Rp ${data.totalHeldFunds.toLocaleString('id-ID')}</td>
             </tr>
@@ -1240,9 +1240,9 @@ function openFinancialDrilldown(category = "revenue") {
       tableContainer.innerHTML = `<div class="p-8 text-center text-slate-400 text-xs">${currentLang === 'id' ? 'Tidak ada catatan pengeluaran pada periode ini.' : 'No expenses records in this period.'}</div>`;
     } else {
       tableContainer.innerHTML = `
-        <table class="w-full text-left text-xs border-collapse">
+        <table class="w-full min-w-[540px] text-left text-xs border-collapse">
           <thead>
-            <tr class="bg-slate-100 text-slate-700 font-bold border-b">
+            <tr class="bg-slate-100 text-slate-700 font-bold border-b whitespace-nowrap">
               <th class="p-2.5">Tanggal</th>
               <th class="p-2.5">Kategori</th>
               <th class="p-2.5">Keterangan</th>
@@ -1253,16 +1253,16 @@ function openFinancialDrilldown(category = "revenue") {
           <tbody class="divide-y divide-slate-100">
             ${data.expenseItems.map(item => `
               <tr class="hover:bg-slate-50">
-                <td class="p-2.5 font-mono text-slate-500">${item.date}</td>
-                <td class="p-2.5 font-bold text-slate-800">${item.category}</td>
+                <td class="p-2.5 font-mono text-slate-500 whitespace-nowrap">${item.date}</td>
+                <td class="p-2.5 font-bold text-slate-800 whitespace-nowrap">${item.category}</td>
                 <td class="p-2.5 text-slate-600">${item.note || '-'}</td>
-                <td class="p-2.5 text-slate-500">${item.recordedBy || '-'}</td>
-                <td class="p-2.5 text-right font-mono font-bold text-rose-600">Rp ${item.amount.toLocaleString('id-ID')}</td>
+                <td class="p-2.5 text-slate-500 whitespace-nowrap">${item.recordedBy || '-'}</td>
+                <td class="p-2.5 text-right font-mono font-bold text-rose-600 whitespace-nowrap">Rp ${item.amount.toLocaleString('id-ID')}</td>
               </tr>
             `).join('')}
           </tbody>
           <tfoot>
-            <tr class="bg-slate-50 font-black border-t-2">
+            <tr class="bg-slate-50 font-black border-t-2 whitespace-nowrap">
               <td colspan="4" class="p-2.5 text-right">TOTAL:</td>
               <td class="p-2.5 text-right font-mono text-rose-700 text-sm">Rp ${data.totalExp.toLocaleString('id-ID')}</td>
             </tr>
@@ -1275,18 +1275,18 @@ function openFinancialDrilldown(category = "revenue") {
     if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-scale-balanced text-teal-800 mr-2"></i> ${currentLang === 'id' ? 'Rincian Arus Kas & Laba Bersih (Kombinasi)' : 'Cash Flow & Net Profit Details'}`;
     if (totalBox) {
       totalBox.innerHTML = `
-        <div class="grid grid-cols-3 gap-2 text-xs">
-          <div class="bg-emerald-50 border border-emerald-200 p-2.5 rounded-lg text-center">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+          <div class="bg-emerald-50 border border-emerald-200 px-3 py-2 sm:p-2.5 rounded-lg flex items-center justify-between sm:block sm:text-center">
             <span class="text-slate-500 block text-[11px] font-semibold">Total Revenue</span>
-            <strong class="text-emerald-700 font-mono text-sm">Rp ${data.totalRev.toLocaleString('id-ID')}</strong>
+            <strong class="text-emerald-700 font-mono text-sm whitespace-nowrap">Rp ${data.totalRev.toLocaleString('id-ID')}</strong>
           </div>
-          <div class="bg-rose-50 border border-rose-200 p-2.5 rounded-lg text-center">
+          <div class="bg-rose-50 border border-rose-200 px-3 py-2 sm:p-2.5 rounded-lg flex items-center justify-between sm:block sm:text-center">
             <span class="text-slate-500 block text-[11px] font-semibold">Total Operasional</span>
-            <strong class="text-rose-600 font-mono text-sm">Rp ${data.totalExp.toLocaleString('id-ID')}</strong>
+            <strong class="text-rose-600 font-mono text-sm whitespace-nowrap">Rp ${data.totalExp.toLocaleString('id-ID')}</strong>
           </div>
-          <div class="bg-teal-50 border border-teal-200 p-2.5 rounded-lg text-center">
+          <div class="bg-teal-50 border border-teal-200 px-3 py-2 sm:p-2.5 rounded-lg flex items-center justify-between sm:block sm:text-center">
             <span class="text-slate-500 block text-[11px] font-semibold">Laba Bersih (Net)</span>
-            <strong class="font-mono text-sm ${data.netProfit >= 0 ? 'text-teal-800' : 'text-rose-600'}">Rp ${data.netProfit.toLocaleString('id-ID')}</strong>
+            <strong class="font-mono text-sm whitespace-nowrap ${data.netProfit >= 0 ? 'text-teal-800' : 'text-rose-600'}">Rp ${data.netProfit.toLocaleString('id-ID')}</strong>
           </div>
         </div>
       `;
@@ -1301,9 +1301,9 @@ function openFinancialDrilldown(category = "revenue") {
       tableContainer.innerHTML = `<div class="p-8 text-center text-slate-400 text-xs">${currentLang === 'id' ? 'Tidak ada arus kas pada periode ini.' : 'No cash flow records in this period.'}</div>`;
     } else {
       tableContainer.innerHTML = `
-        <table class="w-full text-left text-xs border-collapse">
+        <table class="w-full min-w-[620px] text-left text-xs border-collapse">
           <thead>
-            <tr class="bg-slate-100 text-slate-700 font-bold border-b">
+            <tr class="bg-slate-100 text-slate-700 font-bold border-b whitespace-nowrap">
               <th class="p-2.5">Tanggal</th>
               <th class="p-2.5">Tipe</th>
               <th class="p-2.5">Uraian / Transaksi</th>
@@ -1314,8 +1314,8 @@ function openFinancialDrilldown(category = "revenue") {
           <tbody class="divide-y divide-slate-100">
             ${combinedLedger.map(item => `
               <tr class="hover:bg-slate-50">
-                <td class="p-2.5 font-mono text-slate-500">${item.date}</td>
-                <td class="p-2.5">
+                <td class="p-2.5 font-mono text-slate-500 whitespace-nowrap">${item.date}</td>
+                <td class="p-2.5 whitespace-nowrap">
                   <span class="px-2 py-0.5 rounded text-[10px] font-bold ${item.type === 'IN' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
                     ${item.type === 'IN' ? 'Pemasukan' : 'Pengeluaran'}
                   </span>
@@ -1324,22 +1324,22 @@ function openFinancialDrilldown(category = "revenue") {
                   <div class="font-bold text-slate-800">${item.title}</div>
                   <div class="text-[10px] text-slate-400">${item.note}</div>
                 </td>
-                <td class="p-2.5 text-right font-mono font-bold text-emerald-700">
+                <td class="p-2.5 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">
                   ${item.inAmount > 0 ? `Rp ${item.inAmount.toLocaleString('id-ID')}` : '-'}
                 </td>
-                <td class="p-2.5 text-right font-mono font-bold text-rose-600">
+                <td class="p-2.5 text-right font-mono font-bold text-rose-600 whitespace-nowrap">
                   ${item.outAmount > 0 ? `Rp ${item.outAmount.toLocaleString('id-ID')}` : '-'}
                 </td>
               </tr>
             `).join('')}
           </tbody>
           <tfoot>
-            <tr class="bg-slate-100 font-black border-t-2">
+            <tr class="bg-slate-100 font-black border-t-2 whitespace-nowrap">
               <td colspan="3" class="p-2.5 text-right">TOTAL:</td>
               <td class="p-2.5 text-right font-mono text-emerald-700">Rp ${data.totalRev.toLocaleString('id-ID')}</td>
               <td class="p-2.5 text-right font-mono text-rose-600">Rp ${data.totalExp.toLocaleString('id-ID')}</td>
             </tr>
-            <tr class="bg-teal-50/50 font-black border-t">
+            <tr class="bg-teal-50/50 font-black border-t whitespace-nowrap">
               <td colspan="3" class="p-2.5 text-right text-teal-900">LABA BERSIH (NET):</td>
               <td colspan="2" class="p-2.5 text-right font-mono text-base ${data.netProfit >= 0 ? 'text-teal-800' : 'text-rose-600'}">
                 Rp ${data.netProfit.toLocaleString('id-ID')}
@@ -1845,7 +1845,7 @@ function openInPagePrintModal(htmlContent, title) {
           </button>
         </div>
 
-        <div id="inpage-print-body" class="flex-1 overflow-y-auto border rounded-xl p-4 bg-white shadow-inner mb-4"></div>
+        <div id="inpage-print-body" class="flex-1 overflow-x-auto overflow-y-auto table-scroll-x border rounded-xl p-4 bg-white shadow-inner mb-4"></div>
 
         <div class="pt-3 border-t flex justify-end gap-2">
           <button type="button" onclick="closeInPagePrintModal()" class="px-4 py-2 border rounded-lg text-xs font-semibold hover:bg-slate-50">
